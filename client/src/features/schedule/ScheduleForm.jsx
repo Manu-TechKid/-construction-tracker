@@ -32,7 +32,7 @@ const statusOptions = [
 
 const validationSchema = Yup.object({
   workOrder: Yup.string().required('Work Order is required'),
-  worker: Yup.string().required('Worker is required'),
+  worker: Yup.string(), // Worker is optional - you can create schedule without assigning worker initially
   date: Yup.date().required('Date is required'),
   startTime: Yup.date().required('Start time is required'),
   endTime: Yup.date().required('End time is required'),
@@ -79,9 +79,10 @@ const ScheduleForm = ({
         }
         
         // Format dates for API
+        // Convert single worker to assignedWorkers array for backend compatibility
         const scheduleData = {
           workOrder: values.workOrder,
-          worker: values.worker,
+          assignedWorkers: values.worker ? [values.worker] : [],
           date: values.date.toISOString().split('T')[0],
           startTime: startDateTime.toISOString(),
           endTime: endDateTime.toISOString(),
@@ -104,9 +105,14 @@ const ScheduleForm = ({
   // Update form when initialValues change (for edit mode)
   useEffect(() => {
     if (initialValues) {
+      // Convert assignedWorkers array (from API) to single worker (for form)
+      const firstWorker = initialValues.assignedWorkers && initialValues.assignedWorkers.length > 0
+        ? (typeof initialValues.assignedWorkers[0] === 'object' ? initialValues.assignedWorkers[0]._id : initialValues.assignedWorkers[0])
+        : '';
+      
       formik.setValues({
         workOrder: initialValues.workOrder?._id || '',
-        worker: initialValues.worker?._id || '',
+        worker: firstWorker,
         date: initialValues.date ? new Date(initialValues.date) : new Date(),
         startTime: initialValues.startTime ? new Date(`1970-01-01T${new Date(initialValues.startTime).toTimeString().split(' ')[0]}`) : new Date(`1970-01-01T08:00:00`),
         endTime: initialValues.endTime ? new Date(`1970-01-01T${new Date(initialValues.endTime).toTimeString().split(' ')[0]}`) : new Date(`1970-01-01T17:00:00`),
