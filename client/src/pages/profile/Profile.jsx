@@ -41,6 +41,7 @@ const Profile = () => {
       email: user?.email || '',
       phone: user?.phone || '',
       department: user?.department || '',
+      noteColor: user?.noteColor || '#9c27b0', // Default purple
     },
     validationSchema,
     enableReinitialize: true,
@@ -50,6 +51,7 @@ const Profile = () => {
           name: values.name,
           email: values.email,
           phone: values.phone,
+          noteColor: values.noteColor,
         }).unwrap();
         setUpdateSuccess(true);
         setIsEditing(false);
@@ -145,6 +147,34 @@ const Profile = () => {
                       helperText={formik.touched.phone && formik.errors.phone}
                       disabled={!isEditing}
                     />
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <TextField
+                        fullWidth
+                        label="Note Color"
+                        name="noteColor"
+                        type="color"
+                        value={formik.values.noteColor}
+                        onChange={formik.handleChange}
+                        disabled={!isEditing}
+                        helperText={!isEditing ? "Your unique note color" : "Select your unique color for notes"}
+                        InputProps={{
+                          startAdornment: (
+                            <Box
+                              sx={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: '50%',
+                                backgroundColor: formik.values.noteColor,
+                                border: '2px solid #ccc',
+                                mr: 1
+                              }}
+                            />
+                          ),
+                        }}
+                      />
+                    </Box>
                   </Grid>
                   <Grid item xs={12} sm={6}>
                     <TextField

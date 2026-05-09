@@ -19,10 +19,15 @@ import {
 import { Palette as PaletteIcon } from '@mui/icons-material';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
+import { useSelector } from 'react-redux';
+import { selectCurrentUser } from '../../features/auth/authSlice';
 import { useSearchBuildingsQuery, useCreateNoteMutation, useUpdateNoteMutation } from '../../features/notes/notesApiSlice';
 import { toast } from 'react-toastify';
 
 const NoteForm = ({ initialValues, onSubmit, onCancel, isEditing = false }) => {
+  const user = useSelector(selectCurrentUser);
+  const userNoteColor = user?.noteColor || '#9c27b0'; // Use user's color or default purple
+  
   const [buildingSearch, setBuildingSearch] = useState('');
   const [selectedBuilding, setSelectedBuilding] = useState(null);
   
@@ -57,7 +62,7 @@ const NoteForm = ({ initialValues, onSubmit, onCancel, isEditing = false }) => {
       apartment: '',
       type: '',
       priority: 'medium',
-      color: '#1976d2',
+      color: userNoteColor,
       status: 'active',
       estimateStatus: 'not_applicable',
       estimateAmount: '',

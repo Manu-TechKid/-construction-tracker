@@ -194,7 +194,7 @@ exports.updateUser = catchAsync(async (req, res, next) => {
     }
     
     // Update basic fields
-    const allowedFields = ['name', 'email', 'phone', 'isActive', 'role', 'approvalStatus', 'assignedBuilding', 'assignedBuildings'];
+    const allowedFields = ['name', 'email', 'phone', 'noteColor', 'isActive', 'role', 'approvalStatus', 'assignedBuilding', 'assignedBuildings'];
     allowedFields.forEach(field => {
         if (req.body[field] !== undefined) {
             user[field] = req.body[field];
@@ -461,7 +461,7 @@ exports.updateMe = catchAsync(async (req, res, next) => {
   }
 
   // 2) Filtered out unwanted fields names that are not allowed to be updated
-  const filteredBody = filterObj(req.body, 'name', 'email', 'phone');
+  const filteredBody = filterObj(req.body, 'name', 'email', 'phone', 'noteColor');
   if (req.user.role === 'worker' && req.body.workerProfile) {
     filteredBody.workerProfile = filterObj(
       req.body.workerProfile,

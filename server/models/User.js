@@ -39,6 +39,11 @@ const userSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    noteColor: {
+        type: String,
+        default: '#9c27b0', // Default purple color
+        trim: true
+    },
     isActive: {
         type: Boolean,
         default: false
