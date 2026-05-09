@@ -1331,9 +1331,7 @@ const WorkOrders = () => {
                           });
                           return sortedWorkSubTypes.map(workSubType => (
                             <MenuItem key={workSubType._id} value={workSubType._id}>
-                              {workSubType.code && workSubType.name 
-                                ? `${workSubType.code} - ${workSubType.name}`
-                                : workSubType.name || workSubType.code || 'Unnamed Sub-Category'}
+                              {workSubType.name || workSubType.code || 'Unnamed Sub-Category'}
                             </MenuItem>
                           ));
                         } catch (error) {

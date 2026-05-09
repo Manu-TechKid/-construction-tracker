@@ -551,9 +551,7 @@ const WorkOrderForm = () => {
                       >
                         {workSubTypes.map(subType => (
                           <MenuItem key={subType._id} value={subType._id}>
-                            {subType.code && subType.name 
-                              ? `${subType.code} - ${subType.name}`
-                              : subType.name || subType.code || 'Unnamed Sub-Type'}
+                            {subType.name || subType.code || 'Unnamed Sub-Type'}
                           </MenuItem>
                         ))}
                       </Select>

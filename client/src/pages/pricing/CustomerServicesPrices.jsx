@@ -215,9 +215,7 @@ const CustomerServicesPrices = () => {
     });
     return sortedSubTypes.map(subType => ({
       value: subType.code || subType._id,
-      label: subType.code && subType.name 
-        ? `${subType.code} - ${subType.name}`
-        : subType.name || subType.code || 'Unnamed',
+      label: subType.name || subType.code || 'Unnamed',
       code: subType.code
     }));
   }, [workSubTypes, serviceForm.category]);
