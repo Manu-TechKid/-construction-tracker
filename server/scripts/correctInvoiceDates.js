@@ -143,7 +143,10 @@ if (require.main === module) {
   // Connect to MongoDB
   const connectDB = async () => {
     try {
-      const mongoURI = process.env.MONGODB_URI || 'mongodb+srv://construction_admin:YQVjoW3YhYWkfmul@cluster0.0ewapuy.mongodb.net/construction_tracker?retryWrites=true&w=majority&appName=Cluster0';
+      const mongoURI = process.env.MONGODB_URI || process.env.MONGO_URI;
+      if (!mongoURI) {
+        throw new Error('Missing MONGODB_URI or MONGO_URI environment variable');
+      }
       await mongoose.connect(mongoURI);
       console.log('📡 Connected to MongoDB');
       

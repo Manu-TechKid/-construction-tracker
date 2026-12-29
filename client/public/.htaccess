@@ -1,0 +1,53 @@
+Options -MultiViews
+RewriteEngine On
+
+# Do not rewrite missing static assets (JS, CSS, images, fonts, etc.) to index.html
+# so missing files return 404 instead of text/html MIME errors
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} !\.(?:css|js|mjs|json|map|ico|png|jpg|jpeg|gif|svg|webp|woff|woff2|ttf|eot|txt)$ [NC]
+RewriteRule ^ index.html [QSA,L]
+
+# Never cache index.html or sw.js so new deployments load immediately
+<filesMatch "^(index\.html|sw\.js)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </IfModule>
+</filesMatch>
+
+# Security headers
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options nosniff
+  Header always set X-Frame-Options DENY
+  Header always set X-XSS-Protection "1; mode=block"
+  Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+</IfModule>
+
+# Cache static assets (excluding sw.js)
+<filesMatch "\.(css|js|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$">
+  <IfModule mod_expires.c>
+    ExpiresActive on
+    ExpiresDefault "access plus 1 month"
+  </IfModule>
+</filesMatch>
+<filesMatch "^sw\.js$">
+  <IfModule mod_expires.c>
+    ExpiresActive off
+  </IfModule>
+</filesMatch>
+
+# Compress files
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/plain
+  AddOutputFilterByType DEFLATE text/html
+  AddOutputFilterByType DEFLATE text/xml
+  AddOutputFilterByType DEFLATE text/css
+  AddOutputFilterByType DEFLATE application/xml
+  AddOutputFilterByType DEFLATE application/xhtml+xml
+  AddOutputFilterByType DEFLATE application/rss+xml
+  AddOutputFilterByType DEFLATE application/javascript
+  AddOutputFilterByType DEFLATE application/x-javascript
+  AddOutputFilterByType DEFLATE application/json
+</IfModule>

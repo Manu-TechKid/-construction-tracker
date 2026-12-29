@@ -7,8 +7,13 @@ dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 console.log('Testing DNS resolution for MongoDB Atlas...');
 
-// Test DNS resolution for the MongoDB Atlas host
-const hostname = 'cluster0.crayhm1.mongodb.net';
+// Test DNS resolution for the MongoDB Atlas host from environment
+const envUri = process.env.MONGO_URI || process.env.MONGODB_URI || '';
+const hostname = process.env.MONGO_HOST || (envUri.match(/@([^/?]+)/)?.[1]);
+if (!hostname) {
+  console.error('❌ Set MONGO_HOST or an SRV MONGO_URI/MONGODB_URI in your environment.');
+  process.exit(1);
+}
 
 dns.resolveSrv(`_mongodb._tcp.${hostname}`, async (err, addresses) => {
   if (err) {

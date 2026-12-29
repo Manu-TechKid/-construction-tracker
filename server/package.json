@@ -8,7 +8,7 @@
     },
     "scripts": {
         "start": "node server.js",
-        "dev": "cross-env MONGO_URI=\"mongodb+srv://construction_admin:YQVjoW3YhYWkfmul@cluster0.0ewapuy.mongodb.net/construction_tracker?retryWrites=true&w=majority&appName=Cluster0\" nodemon server.js",
+        "dev": "nodemon server.js",
         "test": "cross-env NODE_ENV=test jest --detectOpenHandles --forceExit",
         "test:watch": "cross-env NODE_ENV=test jest --watch --detectOpenHandles --forceExit",
         "test:coverage": "cross-env NODE_ENV=test jest --coverage --detectOpenHandles --forceExit",

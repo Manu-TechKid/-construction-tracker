@@ -16,37 +16,54 @@ export const NotificationProvider = ({ children }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const currentUser = useSelector(selectCurrentUser);
 
+  const userId = currentUser?._id || currentUser?.id;
+
   // Load notifications from localStorage on mount
   useEffect(() => {
-    if (currentUser?.id) {
-      const savedNotifications = localStorage.getItem(`notifications_${currentUser.id}`);
-      if (savedNotifications) {
-        const parsedNotifications = JSON.parse(savedNotifications);
-        setNotifications(parsedNotifications);
-        setUnreadCount(parsedNotifications.filter(n => !n.read).length);
+    if (userId) {
+      try {
+        const savedNotifications = localStorage.getItem(`notifications_${userId}`);
+        if (savedNotifications) {
+          const parsedNotifications = JSON.parse(savedNotifications);
+          setNotifications(parsedNotifications);
+          setUnreadCount(parsedNotifications.filter(n => !n.read).length);
+        }
+      } catch (e) {
+        // ignore corrupted storage
       }
     }
-  }, [currentUser?.id]);
+  }, [userId]);
 
   // Save notifications to localStorage when they change
   useEffect(() => {
-    if (currentUser?.id && notifications.length > 0) {
-      localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(notifications));
+    if (userId) {
+      if (notifications.length > 0) {
+        localStorage.setItem(`notifications_${userId}`, JSON.stringify(notifications));
+      } else {
+        localStorage.removeItem(`notifications_${userId}`);
+      }
     }
-  }, [notifications, currentUser?.id]);
+  }, [notifications, userId]);
 
-  // Add a new notification
+  // Add a new notification (deduplicated if notification.id is provided)
   const addNotification = useCallback((notification) => {
+    const targetId = notification.id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newNotification = {
-      id: Date.now().toString(),
+      id: targetId,
       timestamp: new Date().toISOString(),
       read: false,
       ...notification
     };
-    
-    setNotifications(prev => [newNotification, ...prev].slice(0, 50)); // Keep only the latest 50 notifications
-    setUnreadCount(prev => prev + 1);
-    
+
+    setNotifications(prev => {
+      if (notification.id && prev.some(n => n.id === notification.id)) {
+        return prev;
+      }
+      const next = [newNotification, ...prev].slice(0, 50);
+      setUnreadCount(next.filter(n => !n.read).length);
+      return next;
+    });
+
     // Return the notification ID for potential future reference
     return newNotification.id;
   }, []);
@@ -90,10 +107,10 @@ export const NotificationProvider = ({ children }) => {
   const clearAllNotifications = useCallback(() => {
     setNotifications([]);
     setUnreadCount(0);
-    if (currentUser?.id) {
-      localStorage.removeItem(`notifications_${currentUser.id}`);
+    if (userId) {
+      localStorage.removeItem(`notifications_${userId}`);
     }
-  }, [currentUser?.id]);
+  }, [userId]);
 
   // Simulate receiving a notification (for testing)
   const simulateNotification = useCallback((type = 'info') => {

@@ -11,7 +11,10 @@ const DropdownConfig = require('../server/models/DropdownConfig');
 
 const testConnection = async () => {
   try {
-    const mongoUri = process.env.MONGO_URI || 'mongodb+srv://construction_admin:YQVjoW3YhYWkfmul@cluster0.0ewapuy.mongodb.net/construction_tracker?retryWrites=true&w=majority&appName=Cluster0';
+    const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
+    if (!mongoUri) {
+      throw new Error('Missing MONGO_URI or MONGODB_URI environment variable');
+    }
     console.log('Connecting to MongoDB...');
     
     await mongoose.connect(mongoUri);

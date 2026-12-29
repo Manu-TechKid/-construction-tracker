@@ -7,7 +7,7 @@ export const callsApiSlice = apiSlice.injectEndpoints({
         url: '/calls',
         params,
       }),
-      providesTags: (result = {}, error, arg) => {
+      providesTags: (result = {}) => {
         const items = result?.data?.callLogs || [];
         return [
           'CallLog',
@@ -22,6 +22,15 @@ export const callsApiSlice = apiSlice.injectEndpoints({
     }),
     getCallStats: builder.query({
       query: (params = {}) => ({ url: '/calls/stats', params }),
+      providesTags: ['CallLog'],
+    }),
+    getDueFollowUps: builder.query({
+      query: (params = {}) => ({
+        url: '/calls/due-followups',
+        params,
+      }),
+      providesTags: ['CallLog'],
+      keepUnusedDataFor: 30,
     }),
     createCall: builder.mutation({
       query: (body) => ({
@@ -29,7 +38,7 @@ export const callsApiSlice = apiSlice.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['CallLog'],
+      invalidatesTags: ['CallLog', 'Reminder'],
     }),
     updateCall: builder.mutation({
       query: ({ id, ...patch }) => ({
@@ -37,11 +46,27 @@ export const callsApiSlice = apiSlice.injectEndpoints({
         method: 'PATCH',
         body: patch,
       }),
-      invalidatesTags: (r, e, { id }) => [{ type: 'CallLog', id }],
+      invalidatesTags: (r, e, { id }) => [{ type: 'CallLog', id }, 'CallLog', 'Reminder'],
+    }),
+    completeFollowUp: builder.mutation({
+      query: ({ id, note }) => ({
+        url: `/calls/${id}/complete-followup`,
+        method: 'PATCH',
+        body: { note },
+      }),
+      invalidatesTags: (r, e, { id }) => [{ type: 'CallLog', id }, 'CallLog', 'Reminder'],
+    }),
+    snoozeFollowUp: builder.mutation({
+      query: ({ id, days, newDate, reminderDaysBefore }) => ({
+        url: `/calls/${id}/snooze-followup`,
+        method: 'PATCH',
+        body: { days, newDate, reminderDaysBefore },
+      }),
+      invalidatesTags: (r, e, { id }) => [{ type: 'CallLog', id }, 'CallLog', 'Reminder'],
     }),
     deleteCall: builder.mutation({
       query: (id) => ({ url: `/calls/${id}`, method: 'DELETE' }),
-      invalidatesTags: ['CallLog'],
+      invalidatesTags: ['CallLog', 'Reminder'],
     }),
   }),
 });
@@ -50,7 +75,10 @@ export const {
   useGetCallsQuery,
   useGetCallByIdQuery,
   useGetCallStatsQuery,
+  useGetDueFollowUpsQuery,
   useCreateCallMutation,
   useUpdateCallMutation,
+  useCompleteFollowUpMutation,
+  useSnoozeFollowUpMutation,
   useDeleteCallMutation,
 } = callsApiSlice;

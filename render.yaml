@@ -53,9 +53,4 @@ services:
     branch: main
 
     # Health check configuration
-    healthCheckPath: /api/v1/health
     healthCheckTimeout: 300
-
-    # Resource allocation
-    plan: starter
-    instanceSize: free

@@ -1,17 +1,22 @@
 const dns = require('dns').promises;
 const { MongoClient } = require('mongodb');
 
-// Shard hostnames from SRV resolution
-const hosts = [
-  'ac-bvx9brl-shard-00-00.crayhm1.mongodb.net',
-  'ac-bvx9brl-shard-00-01.crayhm1.mongodb.net',
-  'ac-bvx9brl-shard-00-02.crayhm1.mongodb.net'
-];
+require('dotenv').config();
 
-const username = 'construction_admin';
-const password = 'mx9Jeh2efFfoyH67';
-const dbName = 'construction_tracker';
-const replicaSet = 'atlas-bvx9brl-shard-0';
+// Provide via environment variables (never hardcode credentials)
+const hosts = (process.env.MONGO_SHARD_HOSTS || '')
+  .split(',')
+  .map(h => h.trim())
+  .filter(Boolean);
+const username = process.env.MONGO_USER;
+const password = process.env.MONGO_PASS;
+const dbName = process.env.MONGO_DB || 'construction_tracker';
+const replicaSet = process.env.MONGO_REPLICA_SET;
+
+if (!hosts.length || !username || !password || !replicaSet) {
+  console.error('Missing required env vars: MONGO_SHARD_HOSTS, MONGO_USER, MONGO_PASS, MONGO_REPLICA_SET');
+  process.exit(1);
+}
 
 async function run() {
   try {

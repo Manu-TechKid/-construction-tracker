@@ -1,6 +1,7 @@
 const CleaningJob = require('../models/CleaningJob');
 const mongoose = require('mongoose');
 const Building = require('../models/Building');
+const User = require('../models/User');
 const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
 
@@ -29,12 +30,127 @@ const parseQueryDateRange = (value, boundary) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+const toNonNegativeNumber = (val, fallback = 0) => {
+  if (val === '' || val === null || val === undefined) return fallback;
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+};
+
+const normalizeCleaningPayload = async (body, currentUserId, isCreate = false) => {
+  const payload = { ...body };
+  if (payload.buildingId && !payload.building) payload.building = payload.buildingId;
+  delete payload.buildingId;
+
+  if (payload.serviceDate === '' || payload.serviceDate === null) {
+    delete payload.serviceDate;
+  } else if (payload.serviceDate) {
+    const normalized = parseDateOnlyToUtcNoon(payload.serviceDate);
+    if (normalized) payload.serviceDate = normalized;
+  }
+
+  if (payload.building === 'all' || payload.building === '') payload.building = undefined;
+
+  // Normalize service frequency / recurrence
+  if (payload.serviceFrequency && !['one_time', 'recurring'].includes(payload.serviceFrequency)) {
+    payload.serviceFrequency = 'one_time';
+  }
+  if (payload.serviceFrequency === 'one_time') {
+    payload.recurrencePattern = '';
+    payload.recurrenceNotes = '';
+  }
+
+  // Normalize rooms and billing
+  if (payload.roomsCleaned !== undefined) {
+    payload.roomsCleaned = toNonNegativeNumber(payload.roomsCleaned, 0);
+  }
+  if (payload.billingType && !['contract', 'hourly'].includes(payload.billingType)) {
+    payload.billingType = 'contract';
+  }
+  if (payload.hoursWorked !== undefined) {
+    payload.hoursWorked = toNonNegativeNumber(payload.hoursWorked, 0);
+  }
+  if (payload.hourlyRate !== undefined) {
+    payload.hourlyRate = toNonNegativeNumber(payload.hourlyRate, 0);
+  }
+  if (payload.cost !== undefined) {
+    payload.cost = toNonNegativeNumber(payload.cost, 0);
+  }
+  if (payload.price !== undefined) {
+    payload.price = toNonNegativeNumber(payload.price, 0);
+  }
+
+  // Auto-calculate price for hourly jobs if price wasn't explicitly set
+  if (
+    payload.billingType === 'hourly' &&
+    payload.hoursWorked > 0 &&
+    payload.hourlyRate > 0 &&
+    (!payload.price || payload.price === 0)
+  ) {
+    payload.price = Number((payload.hoursWorked * payload.hourlyRate).toFixed(2));
+  }
+
+  // Normalize scheduledBy
+  if (payload.scheduledBy === '' || payload.scheduledBy === null) {
+    payload.scheduledBy = undefined;
+  }
+  if (isCreate && !payload.scheduledBy && currentUserId) {
+    payload.scheduledBy = currentUserId;
+  }
+  if (payload.scheduledBy && mongoose.Types.ObjectId.isValid(payload.scheduledBy)) {
+    const scheduler = await User.findById(payload.scheduledBy).select('name').lean();
+    if (scheduler?.name) payload.scheduledByName = scheduler.name;
+  } else if (payload.scheduledBy && !mongoose.Types.ObjectId.isValid(payload.scheduledBy)) {
+    delete payload.scheduledBy;
+  }
+
+  // Normalize workers array (User ObjectIds) + legacy worker string
+  if (Array.isArray(payload.workers)) {
+    const validWorkerIds = payload.workers
+      .map(w => (typeof w === 'object' && w?._id ? String(w._id) : String(w || '')))
+      .filter(id => mongoose.Types.ObjectId.isValid(id));
+    payload.workers = [...new Set(validWorkerIds)];
+
+    if (payload.workers.length > 0 && (!payload.worker || String(payload.worker).trim() === '')) {
+      const workerDocs = await User.find({ _id: { $in: payload.workers } }).select('name').lean();
+      if (workerDocs.length > 0) {
+        payload.worker = workerDocs.map(w => w.name).filter(Boolean).join(', ');
+      }
+    }
+  } else if (payload.workers === null || payload.workers === '') {
+    payload.workers = [];
+  }
+
+  return payload;
+};
+
+const populateJobQuery = (query) =>
+  query
+    .populate({ path: 'building', select: 'name' })
+    .populate({ path: 'scheduledBy', select: 'name email' })
+    .populate({ path: 'workers', select: 'name email' })
+    .populate({ path: 'createdBy', select: 'name email' });
+
 // Get all cleaning jobs with filtering
 exports.getAllCleaningJobs = catchAsync(async (req, res, next) => {
-  const { building, buildingId, startDate, endDate, worker, paymentStatus, status, subcategory, observations } = req.query;
+  const {
+    building,
+    buildingId,
+    startDate,
+    endDate,
+    worker,
+    paymentStatus,
+    status,
+    subcategory,
+    observations,
+    serviceFrequency,
+    billingType,
+    scheduledBy,
+    hasPendingItems,
+  } = req.query;
+
   const filter = {};
 
-  const normalizedBuilding = (building || buildingId);
+  const normalizedBuilding = building || buildingId;
   if (normalizedBuilding && normalizedBuilding !== 'all' && normalizedBuilding !== 'null' && normalizedBuilding !== 'undefined') {
     if (!mongoose.Types.ObjectId.isValid(normalizedBuilding)) {
       return next(new AppError('Invalid building id.', 400));
@@ -42,16 +158,45 @@ exports.getAllCleaningJobs = catchAsync(async (req, res, next) => {
     filter.building = normalizedBuilding;
   }
 
-  if (worker && worker !== 'null' && worker !== 'undefined') filter.worker = worker;
+  if (worker && worker !== 'null' && worker !== 'undefined') {
+    if (mongoose.Types.ObjectId.isValid(worker)) {
+      filter.$or = [{ workers: worker }, { worker: { $regex: String(worker), $options: 'i' } }];
+    } else {
+      filter.worker = { $regex: String(worker), $options: 'i' };
+    }
+  }
 
   if (status && status !== 'null' && status !== 'undefined') filter.status = status;
+
+  if (serviceFrequency && serviceFrequency !== 'null' && serviceFrequency !== 'undefined') {
+    filter.serviceFrequency = serviceFrequency;
+  }
+
+  if (billingType && billingType !== 'null' && billingType !== 'undefined') {
+    filter.billingType = billingType;
+  }
+
+  if (scheduledBy && scheduledBy !== 'null' && scheduledBy !== 'undefined' && mongoose.Types.ObjectId.isValid(scheduledBy)) {
+    filter.scheduledBy = scheduledBy;
+  }
 
   if (subcategory && subcategory !== 'null' && subcategory !== 'undefined') {
     filter.subcategory = { $regex: String(subcategory), $options: 'i' };
   }
 
   if (observations && observations !== 'null' && observations !== 'undefined') {
-    filter.observations = { $regex: String(observations), $options: 'i' };
+    const regex = { $regex: String(observations), $options: 'i' };
+    const textOr = [{ observations: regex }, { pendingItems: regex }, { notes: regex }, { roomDetails: regex }];
+    if (filter.$or) {
+      filter.$and = [{ $or: filter.$or }, { $or: textOr }];
+      delete filter.$or;
+    } else {
+      filter.$or = textOr;
+    }
+  }
+
+  if (hasPendingItems === 'true') {
+    filter.pendingItems = { $exists: true, $nin: ['', null] };
   }
 
   if (paymentStatus && paymentStatus !== 'null' && paymentStatus !== 'undefined') {
@@ -66,6 +211,9 @@ exports.getAllCleaningJobs = catchAsync(async (req, res, next) => {
   if (Object.keys(dateRange).length > 0) filter.serviceDate = dateRange;
 
   const rawCleaningJobs = await CleaningJob.find(filter)
+    .populate({ path: 'scheduledBy', select: 'name email' })
+    .populate({ path: 'workers', select: 'name email' })
+    .populate({ path: 'createdBy', select: 'name email' })
     .sort({ serviceDate: -1, createdAt: -1 })
     .lean();
 
@@ -83,10 +231,25 @@ exports.getAllCleaningJobs = catchAsync(async (req, res, next) => {
     const buildingValue = job.building;
     const buildingIdStr = (buildingValue === undefined || buildingValue === null) ? null : String(buildingValue);
 
+    const defaults = {
+      serviceFrequency: job.serviceFrequency || 'one_time',
+      billingType: job.billingType || 'contract',
+      roomsCleaned: job.roomsCleaned ?? 0,
+      hoursWorked: job.hoursWorked ?? 0,
+      hourlyRate: job.hourlyRate ?? 0,
+      workers: Array.isArray(job.workers) ? job.workers : [],
+      pendingItems: job.pendingItems || '',
+      notes: job.notes || '',
+      roomDetails: job.roomDetails || '',
+      recurrencePattern: job.recurrencePattern || '',
+      recurrenceNotes: job.recurrenceNotes || '',
+    };
+
     if (buildingIdStr && mongoose.Types.ObjectId.isValid(buildingIdStr)) {
       const b = buildingById.get(buildingIdStr);
       return {
         ...job,
+        ...defaults,
         building: b ? { _id: b._id, name: b.name } : { _id: buildingIdStr, name: '' },
       };
     }
@@ -94,12 +257,14 @@ exports.getAllCleaningJobs = catchAsync(async (req, res, next) => {
     if (typeof buildingValue === 'string' && buildingValue.trim() !== '') {
       return {
         ...job,
+        ...defaults,
         building: { name: buildingValue },
       };
     }
 
     return {
       ...job,
+      ...defaults,
       building: null,
     };
   });
@@ -111,10 +276,22 @@ exports.getAllCleaningJobs = catchAsync(async (req, res, next) => {
   });
 });
 
+// Get single cleaning job
+exports.getCleaningJob = catchAsync(async (req, res, next) => {
+  const cleaningJob = await populateJobQuery(CleaningJob.findById(req.params.id));
+  if (!cleaningJob) {
+    return next(new AppError('No cleaning job found with that ID', 404));
+  }
+  res.status(200).json({
+    status: 'success',
+    data: { cleaningJob },
+  });
+});
+
 // Get distinct cleaning job subcategories
-exports.getCleaningJobSubcategories = catchAsync(async (req, res, next) => {
+exports.getCleaningJobSubcategories = catchAsync(async (req, res) => {
   const subcategories = await CleaningJob.distinct('subcategory', {
-    subcategory: { $exists: true, $ne: null, $ne: '' },
+    subcategory: { $exists: true, $nin: [null, ''] },
   });
 
   const normalized = subcategories
@@ -131,27 +308,19 @@ exports.getCleaningJobSubcategories = catchAsync(async (req, res, next) => {
 
 // Create a new cleaning job
 exports.createCleaningJob = catchAsync(async (req, res, next) => {
-  const payload = { ...req.body };
-  if (payload.buildingId && !payload.building) payload.building = payload.buildingId;
-
-  if (payload.serviceDate) {
-    const normalized = parseDateOnlyToUtcNoon(payload.serviceDate);
-    if (normalized) payload.serviceDate = normalized;
-  }
-
-  if (payload.building === 'all') payload.building = undefined;
+  const payload = await normalizeCleaningPayload(req.body, req.user.id, true);
 
   if (!payload.building) {
     return next(new AppError('Building is required.', 400));
   }
 
-  if (payload.building && !mongoose.Types.ObjectId.isValid(payload.building)) {
+  if (!mongoose.Types.ObjectId.isValid(payload.building)) {
     return next(new AppError('Invalid building id.', 400));
   }
 
-  const newCleaningJob = await CleaningJob.create({ ...payload, createdBy: req.user.id });
+  const created = await CleaningJob.create({ ...payload, createdBy: req.user.id });
+  const newCleaningJob = await populateJobQuery(CleaningJob.findById(created._id));
 
-  await newCleaningJob.populate({ path: 'building', select: 'name' });
   res.status(201).json({
     status: 'success',
     data: { cleaningJob: newCleaningJob },
@@ -160,15 +329,7 @@ exports.createCleaningJob = catchAsync(async (req, res, next) => {
 
 // Update a cleaning job
 exports.updateCleaningJob = catchAsync(async (req, res, next) => {
-  const payload = { ...req.body };
-  if (payload.buildingId && !payload.building) payload.building = payload.buildingId;
-
-  if (payload.serviceDate) {
-    const normalized = parseDateOnlyToUtcNoon(payload.serviceDate);
-    if (normalized) payload.serviceDate = normalized;
-  }
-
-  if (payload.building === 'all') payload.building = undefined;
+  const payload = await normalizeCleaningPayload(req.body, req.user.id, false);
 
   if (payload.building && !mongoose.Types.ObjectId.isValid(payload.building)) {
     return next(new AppError('Invalid building id.', 400));
@@ -183,11 +344,11 @@ exports.updateCleaningJob = catchAsync(async (req, res, next) => {
     return next(new AppError('No cleaning job found with that ID', 404));
   }
 
-  await cleaningJob.populate({ path: 'building', select: 'name' });
+  const populated = await populateJobQuery(CleaningJob.findById(cleaningJob._id));
 
   res.status(200).json({
     status: 'success',
-    data: { cleaningJob },
+    data: { cleaningJob: populated },
   });
 });
 

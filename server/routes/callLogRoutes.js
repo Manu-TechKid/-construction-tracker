@@ -13,6 +13,10 @@ router
   .post(callLogController.createCallLog);
 
 router.get('/stats', callLogController.getCallStats);
+router.get('/due-followups', callLogController.getDueFollowUps);
+
+router.patch('/:id/complete-followup', callLogController.completeFollowUp);
+router.patch('/:id/snooze-followup', callLogController.snoozeFollowUp);
 
 router
   .route('/:id')

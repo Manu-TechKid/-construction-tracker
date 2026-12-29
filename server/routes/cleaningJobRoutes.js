@@ -18,6 +18,7 @@ router
 
 router
   .route('/:id')
+  .get(cleaningJobController.getCleaningJob)
   .patch(cleaningJobController.updateCleaningJob)
   .delete(cleaningJobController.deleteCleaningJob);
 

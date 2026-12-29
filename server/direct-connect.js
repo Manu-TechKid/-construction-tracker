@@ -1,8 +1,11 @@
 const { MongoClient } = require('mongodb');
 require('dotenv').config();
 
-// Use the resolved hostname from the DNS test
-const MONGODB_URI = 'mongodb://construction_admin:y7nq4REYPy5Mn1kh@ac-bvx9brl-shard-00-00.crayhm1.mongodb.net:27017,ac-bvx9brl-shard-00-01.crayhm1.mongodb.net:27017,ac-bvx9brl-shard-00-02.crayhm1.mongodb.net:27017/construction_tracker?ssl=true&replicaSet=atlas-bvx9brl-shard-0&authSource=admin&retryWrites=true&w=majority';
+const MONGODB_URI = process.env.MONGO_URI || process.env.MONGODB_URI;
+if (!MONGODB_URI) {
+  console.error('❌ Missing MONGO_URI or MONGODB_URI environment variable.');
+  process.exit(1);
+}
 
 async function connect() {
   console.log('Attempting to connect to MongoDB with direct hostnames...');
