@@ -59,6 +59,8 @@ const validationSchema = Yup.object({
   status: Yup.string().oneOf(['draft', 'open', 'sent', 'paid', 'overdue', 'cancelled']),
   invoiceDate: Yup.date().required('Invoice date is required'),
   dueDate: Yup.date().required('Due date is required'),
+  taxRate: Yup.number().min(0, 'Tax rate cannot be negative').max(100, 'Tax rate cannot exceed 100%').default(0),
+  discount: Yup.number().min(0, 'Discount cannot be negative').default(0),
   notes: Yup.string(),
 });
 
@@ -77,20 +79,27 @@ const EditInvoice = () => {
   const invoice = useMemo(() => {
     const baseInvoice = invoiceData?.data?.invoice;
     if (!baseInvoice) return baseInvoice;
-    
-    // Recalculate invoice total from work orders to ensure consistency
-    if (baseInvoice.workOrders && baseInvoice.workOrders.length > 0) {
-      const calculatedTotal = baseInvoice.workOrders.reduce((sum, item) => {
-        // Use the live work order price like InvoiceDetails does
+
+    const workOrders = baseInvoice.workOrders || [];
+    if (workOrders.length > 0) {
+      const subtotal = workOrders.reduce((sum, item) => {
         const price = item.workOrder?.price !== undefined ? item.workOrder.price : (item.unitPrice || item.totalPrice || 0);
         const quantity = item.quantity || 1;
         return sum + (price * quantity);
       }, 0);
-      // Only update if there's a discrepancy
-      if (Math.abs(calculatedTotal - (baseInvoice.total || 0)) > 0.01) {
-        console.log(`Invoice ${baseInvoice.invoiceNumber}: Correcting total from ${baseInvoice.total} to ${calculatedTotal}`);
-        return { ...baseInvoice, total: calculatedTotal };
-      }
+      const discount = Number(baseInvoice.discount || 0);
+      const taxableSubtotal = Math.max(0, subtotal - discount);
+      const taxRate = Number(baseInvoice.taxRate || 0);
+      const taxAmount = Number(baseInvoice.taxAmount || 0) > 0
+        ? Number(baseInvoice.taxAmount)
+        : (taxRate > 0 ? taxableSubtotal * (taxRate / 100) : Number(baseInvoice.tax || 0));
+      const calculatedTotal = taxableSubtotal + taxAmount;
+      return {
+        ...baseInvoice,
+        subtotal: Number(subtotal.toFixed(2)),
+        taxAmount: Number(taxAmount.toFixed(2)),
+        total: Number(calculatedTotal.toFixed(2)),
+      };
     }
     return baseInvoice;
   }, [invoiceData?.data?.invoice]);
@@ -110,16 +119,26 @@ const EditInvoice = () => {
       status: 'open',
       invoiceDate: new Date(),
       dueDate: new Date(),
+      taxRate: 0,
+      discount: 0,
       notes: '',
     },
     validationSchema,
     validateOnMount: true,
     onSubmit: async (values) => {
       try {
+        const subtotal = Number(invoice?.subtotal || 0);
+        const discount = Number(values.discount || 0);
+        const taxRate = Number(values.taxRate || 0);
+        const taxableSubtotal = Math.max(0, subtotal - discount);
+        const taxAmount = Number((taxableSubtotal * (taxRate / 100)).toFixed(2));
         const updateData = {
           status: values.status,
           invoiceDate: values.invoiceDate,
           dueDate: values.dueDate,
+          taxRate,
+          taxAmount,
+          discount,
           notes: values.notes,
         };
 
@@ -141,6 +160,8 @@ const EditInvoice = () => {
         status: invoice.status || 'open',
         invoiceDate: invoice.invoiceDate ? new Date(invoice.invoiceDate) : new Date(),
         dueDate: invoice.dueDate ? new Date(invoice.dueDate) : new Date(),
+        taxRate: Number(invoice.taxRate || 0),
+        discount: Number(invoice.discount || 0),
         notes: invoice.notes || '',
       });
     }
@@ -424,42 +445,53 @@ const EditInvoice = () => {
           </CardContent>
         </Card>
 
-        {/* Cost Summary - Show only actual work order prices */}
+        {/* Cost Summary - Subtotal, Discount, Tax, and Total */}
         <Card sx={{ mb: 3 }}>
           <CardHeader title="Cost Summary" />
           <CardContent>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-              <Typography variant="body2">Total Work Order Value:</Typography>
-              <Typography variant="body2">
-                {(() => {
-                  const workOrders = invoice.workOrders || [];
-                  const calculatedTotal = workOrders.reduce((sum, item) => {
+            {(() => {
+              const workOrders = invoice.workOrders || [];
+              const subtotal = workOrders.length > 0
+                ? workOrders.reduce((sum, item) => {
                     const price = item.workOrder?.price !== undefined ? item.workOrder.price : (item.unitPrice || item.totalPrice || 0);
                     const quantity = item.quantity || 1;
                     return sum + (price * quantity);
-                  }, 0);
-                  return formatCurrency(calculatedTotal);
-                })()}
-              </Typography>
-            </Box>
-            <Divider sx={{ my: 1 }} />
-            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-              <Typography variant="h6">Invoice Total:</Typography>
-              <Typography variant="body1" fontWeight="medium">
-                {(() => {
-                  const workOrders = invoice.workOrders || [];
-                  const total = workOrders.reduce((sum, item) => {
-                    const price = item.workOrder?.price !== undefined ? item.workOrder.price : (item.unitPrice || item.totalPrice || 0);
-                    const quantity = item.quantity || 1;
-                    return sum + (price * quantity);
-                  }, 0);
-                  return formatCurrency(total);
-                })()}
-              </Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ mt: 1, display: 'block' }}>
-                * Invoice shows actual work order prices with no additional fees or taxes
-              </Typography>
-            </Box>
+                  }, 0)
+                : Number(invoice.subtotal || 0);
+              const discount = Number(formik.values.discount || 0);
+              const taxableSubtotal = Math.max(0, subtotal - discount);
+              const taxRate = Number(formik.values.taxRate || 0);
+              const taxAmount = taxableSubtotal * (taxRate / 100);
+              const grandTotal = taxableSubtotal + taxAmount;
+
+              return (
+                <>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="body2">Subtotal:</Typography>
+                    <Typography variant="body2">{formatCurrency(subtotal)}</Typography>
+                  </Box>
+                  {discount > 0 && (
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                      <Typography variant="body2" color="error.main">Discount:</Typography>
+                      <Typography variant="body2" color="error.main">-{formatCurrency(discount)}</Typography>
+                    </Box>
+                  )}
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="body2">
+                      Tax{taxRate > 0 ? ` (${taxRate}%)` : ''}:
+                    </Typography>
+                    <Typography variant="body2">{formatCurrency(taxAmount)}</Typography>
+                  </Box>
+                  <Divider sx={{ my: 1 }} />
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <Typography variant="h6">Invoice Total:</Typography>
+                    <Typography variant="h6" color="primary.main" fontWeight="bold">
+                      {formatCurrency(grandTotal)}
+                    </Typography>
+                  </Box>
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
 
@@ -482,6 +514,7 @@ const EditInvoice = () => {
                       onBlur={formik.handleBlur}
                       label="Status"
                     >
+                      <MenuItem value="draft">Draft</MenuItem>
                       <MenuItem value="open">Open</MenuItem>
                       <MenuItem value="sent">Sent</MenuItem>
                       <MenuItem value="paid">Paid</MenuItem>
@@ -522,6 +555,36 @@ const EditInvoice = () => {
                         helperText: formik.touched.dueDate && formik.errors.dueDate
                       }
                     }}
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={3}>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    name="taxRate"
+                    label="Tax Rate (%)"
+                    inputProps={{ min: 0, max: 100, step: 0.01 }}
+                    value={formik.values.taxRate}
+                    onChange={formik.handleChange}
+                    onBlur={formik.handleBlur}
+                    error={formik.touched.taxRate && Boolean(formik.errors.taxRate)}
+                    helperText={formik.touched.taxRate && formik.errors.taxRate}
+                  />
+                </Grid>
+
+                <Grid item xs={12} sm={3}>
+                  <TextField
+                    fullWidth
+                    type="number"
+                    name="discount"
+                    label="Discount ($)"
+                    inputProps={{ min: 0, step: 0.01 }}
+                    value={formik.values.discount}
+                    onChange={formik.handleChange}
+                    onBlur={formik.handleBlur}
+                    error={formik.touched.discount && Boolean(formik.errors.discount)}
+                    helperText={formik.touched.discount && formik.errors.discount}
                   />
                 </Grid>
 

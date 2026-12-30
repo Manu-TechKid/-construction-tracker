@@ -44,6 +44,11 @@ const buildingSchema = new mongoose.Schema({
         ref: 'User',
         required: [true, 'Administrator is required']
     },
+    managementCompany: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'ManagementCompany',
+        default: null
+    },
     paymentTerms: {
         type: String,
         enum: ['net_15', 'net_30', 'net_60', 'net_90'],
@@ -199,6 +204,141 @@ const buildingSchema = new mongoose.Schema({
                 default: false
             }
         }]
+    }],
+    // Distinct common areas (separate from residential apartments)
+    commonAreas: [{
+        name: {
+            type: String,
+            required: [true, 'Common area name is required'],
+            trim: true
+        },
+        areaType: {
+            type: String,
+            enum: ['lobby', 'hallway', 'stairwell', 'elevator', 'gym', 'pool', 'laundry', 'garage', 'roof', 'office', 'courtyard', 'other'],
+            default: 'other'
+        },
+        floor: {
+            type: String,
+            trim: true
+        },
+        areaSqFt: {
+            type: Number,
+            min: 0
+        },
+        status: {
+            type: String,
+            enum: ['active', 'under_maintenance', 'under_renovation'],
+            default: 'active'
+        },
+        notes: {
+            type: String,
+            trim: true
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now
+        },
+        updatedAt: {
+            type: Date,
+            default: Date.now
+        },
+        createdBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        },
+        updatedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        }
+    }],
+    // Paint & finish specifications registry for the property
+    paintSpecs: [{
+        surface: {
+            type: String,
+            required: [true, 'Surface or room is required'],
+            trim: true
+        },
+        brand: {
+            type: String,
+            trim: true
+        },
+        colorName: {
+            type: String,
+            trim: true
+        },
+        colorCode: {
+            type: String,
+            required: [true, 'Paint/finish code is required'],
+            trim: true
+        },
+        sheen: {
+            type: String,
+            enum: ['flat', 'matte', 'eggshell', 'satin', 'semi-gloss', 'gloss', 'primer', 'other'],
+            default: 'eggshell'
+        },
+        locationScope: {
+            type: String,
+            trim: true,
+            default: 'All Units'
+        },
+        notes: {
+            type: String,
+            trim: true
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now
+        },
+        updatedAt: {
+            type: Date,
+            default: Date.now
+        },
+        createdBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        },
+        updatedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        }
+    }],
+    // Property digital document vault (contracts, permits, inspections, guarantees)
+    documents: [{
+        title: {
+            type: String,
+            required: [true, 'Document title is required'],
+            trim: true
+        },
+        category: {
+            type: String,
+            enum: ['contract', 'permit', 'inspection', 'guarantee', 'insurance', 'specification', 'other'],
+            default: 'contract'
+        },
+        url: {
+            type: String,
+            required: [true, 'Document URL or file is required'],
+            trim: true
+        },
+        filename: {
+            type: String,
+            trim: true
+        },
+        expirationDate: {
+            type: Date,
+            default: null
+        },
+        notes: {
+            type: String,
+            trim: true
+        },
+        uploadedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User'
+        },
+        uploadedAt: {
+            type: Date,
+            default: Date.now
+        }
     }],
     createdAt: {
         type: Date,

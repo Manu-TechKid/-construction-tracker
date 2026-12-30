@@ -43,9 +43,17 @@ import {
   Notifications as ReminderIcon,
   PhotoCamera as PhotoCameraIcon,
   MonetizationOn as PricingIcon,
+  MeetingRoom as CommonAreaIcon,
+  FormatPaint as PaintIcon,
+  FolderOpen as DocumentsIcon,
+  Business as CompanyIcon,
 } from '@mui/icons-material';
 import { DataGrid } from '@mui/x-data-grid';
 import ApartmentForm from '../../components/apartments/ApartmentForm';
+import CommonAreasTab from '../../components/buildings/CommonAreasTab';
+import PaintSpecsTab from '../../components/buildings/PaintSpecsTab';
+import BuildingDocumentsTab from '../../components/buildings/BuildingDocumentsTab';
+import BuildingFinancialSummaryCard from '../../components/buildings/BuildingFinancialSummaryCard';
 import { useAuth } from '../../hooks/useAuth';
 import { 
   useGetBuildingQuery,
@@ -76,6 +84,11 @@ const BuildingInfoTab = ({ building }) => {
       primary: 'Address', 
       secondary: building.address || 'Not specified' 
     },
+    ...(building.managementCompany?.name ? [{
+      icon: <CompanyIcon color="primary" />,
+      primary: 'Management Company',
+      secondary: `${building.managementCompany.name}${building.managementCompany.paymentTerms ? ` • ${building.managementCompany.paymentTerms.replace('_', ' ').toUpperCase()}` : ''}`
+    }] : []),
     { 
       icon: <CalendarIcon color="primary" />, 
       primary: 'Created', 
@@ -450,12 +463,16 @@ const BuildingDetails = () => {
     }
   }, []);
 
+  const canEditBuilding = hasPermission('update:buildings');
+
   const [activeTab, setActiveTab] = useState(() => {
     const hash = window.location.hash;
-    if (hash === '#pricing' && canManagePricing) return 2;
-    if (hash === '#reminders') return canManagePricing ? 3 : 2;
-    if (hash === '#work-orders') return canManagePricing ? 3 : 2;
     if (hash === '#apartments') return 1;
+    if (hash === '#common-areas') return 2;
+    if (hash === '#paint-specs') return 3;
+    if (hash === '#documents') return 4;
+    if (hash === '#pricing' && canManagePricing) return 5;
+    if (hash === '#reminders' || hash === '#work-orders') return canManagePricing ? 6 : 5;
     return 0;
   });
   
@@ -485,10 +502,34 @@ const BuildingDetails = () => {
     });
 
     computedTabs.push({
-      label: 'Apartments',
+      label: `Apartments (${building.apartments?.length || 0})`,
       icon: <ApartmentIcon />,
       component: <ApartmentsTab building={building} />,
       hash: '#apartments',
+      onEnter: () => refetchBuilding(),
+    });
+
+    computedTabs.push({
+      label: `Common Areas (${building.commonAreas?.length || 0})`,
+      icon: <CommonAreaIcon />,
+      component: <CommonAreasTab building={building} canEdit={canEditBuilding} />,
+      hash: '#common-areas',
+      onEnter: () => refetchBuilding(),
+    });
+
+    computedTabs.push({
+      label: `Paint & Finishes (${building.paintSpecs?.length || 0})`,
+      icon: <PaintIcon />,
+      component: <PaintSpecsTab building={building} canEdit={canEditBuilding} />,
+      hash: '#paint-specs',
+      onEnter: () => refetchBuilding(),
+    });
+
+    computedTabs.push({
+      label: `Documents (${building.documents?.length || 0})`,
+      icon: <DocumentsIcon />,
+      component: <BuildingDocumentsTab building={building} canEdit={canEditBuilding} />,
+      hash: '#documents',
       onEnter: () => refetchBuilding(),
     });
 
@@ -517,7 +558,7 @@ const BuildingDetails = () => {
     });
 
     return computedTabs;
-  }, [apartmentId, building, canManagePricing, id, refetchBuilding, activeTab]);
+  }, [apartmentId, building, canManagePricing, canEditBuilding, id, refetchBuilding, activeTab]);
 
   useEffect(() => {
     if (!building) return;
@@ -594,6 +635,17 @@ const BuildingDetails = () => {
               <Typography variant="body1" color="text.secondary">
                 {building.address}
               </Typography>
+              {building.managementCompany?.name && (
+                <Chip
+                  icon={<CompanyIcon fontSize="small" />}
+                  label={building.managementCompany.name}
+                  size="small"
+                  color="primary"
+                  variant="outlined"
+                  sx={{ mt: 0.75 }}
+                  onClick={() => navigate('/management-companies')}
+                />
+              )}
             </Box>
           </Box>
           
@@ -619,6 +671,8 @@ const BuildingDetails = () => {
             )}
           </Box>
         </Box>
+
+        {canManagePricing && <BuildingFinancialSummaryCard buildingId={building._id} />}
         
         <Card variant="outlined">
           <CardContent sx={{ p: 0 }}>

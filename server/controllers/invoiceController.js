@@ -513,13 +513,59 @@ exports.createInvoice = catchAsync(async (req, res, next) => {
 
 // Update invoice
 exports.updateInvoice = catchAsync(async (req, res, next) => {
-    const invoice = await Invoice.findByIdAndUpdate(req.params.id, req.body, {
-        new: true,
-        runValidators: true
-    });
+    const invoice = await Invoice.findById(req.params.id);
     if (!invoice) {
         return next(new AppError('No invoice found with that ID', 404));
     }
+
+    const allowedFields = [
+        'status',
+        'invoiceDate',
+        'dueDate',
+        'paidDate',
+        'notes',
+        'taxRate',
+        'taxAmount',
+        'discount',
+        'discountPercentage',
+        'workOrders',
+        'lineItems'
+    ];
+
+    allowedFields.forEach((field) => {
+        if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+            invoice[field] = req.body[field];
+        }
+    });
+
+    if (req.user?.id) {
+        invoice.updatedBy = req.user.id;
+    }
+
+    // Recompute taxAmount when taxRate is provided without an explicit taxAmount override
+    const items = (invoice.workOrders && invoice.workOrders.length > 0)
+        ? invoice.workOrders
+        : (invoice.lineItems || []);
+    const subtotal = items.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+    const discount = Number(invoice.discount) || 0;
+    const taxableSubtotal = Math.max(0, subtotal - discount);
+
+    invoice.subtotal = Number(subtotal.toFixed(2));
+    if (
+        Object.prototype.hasOwnProperty.call(req.body, 'taxRate') &&
+        !Object.prototype.hasOwnProperty.call(req.body, 'taxAmount')
+    ) {
+        const rate = Number(req.body.taxRate) || 0;
+        invoice.taxAmount = Number((taxableSubtotal * (rate / 100)).toFixed(2));
+    } else if (Object.prototype.hasOwnProperty.call(req.body, 'taxAmount')) {
+        invoice.taxAmount = Number((Number(req.body.taxAmount) || 0).toFixed(2));
+    } else if (Number(invoice.taxRate) > 0 && !(Number(invoice.taxAmount) > 0)) {
+        invoice.taxAmount = Number((taxableSubtotal * (Number(invoice.taxRate) / 100)).toFixed(2));
+    }
+
+    invoice.total = Number((taxableSubtotal + (Number(invoice.taxAmount) || 0)).toFixed(2));
+
+    await invoice.save();
     res.status(200).json({ status: 'success', data: { invoice } });
 });
 
@@ -748,7 +794,8 @@ exports.generatePDF = catchAsync(async (req, res, next) => {
             <div class="totals">
               <div class="totals-inner">
                 <div class="totals-row"><div class="l">SUBTOTAL</div><div class="r">$${formatMoney(invoice.subtotal || 0)}</div></div>
-                <div class="totals-row"><div class="l">TAX</div><div class="r">$${formatMoney(invoice.tax || 0)}</div></div>
+                ${Number(invoice.discount) > 0 ? `<div class="totals-row"><div class="l">DISCOUNT</div><div class="r">-$${formatMoney(invoice.discount)}</div></div>` : ''}
+                <div class="totals-row"><div class="l">TAX${Number(invoice.taxRate) > 0 ? ` (${invoice.taxRate}%)` : ''}</div><div class="r">$${formatMoney(invoice.taxAmount ?? invoice.tax ?? 0)}</div></div>
                 <div class="totals-row totals-total"><div class="l">TOTAL DUE</div><div class="r">$${formatMoney(invoice.total || 0)}</div></div>
               </div>
             </div>

@@ -2,6 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const Building = require('../models/Building');
 const Reminder = require('../models/Reminder');
+const Invoice = require('../models/Invoice').Invoice;
+const WorkOrder = require('../models/WorkOrder');
+const CleaningJob = require('../models/CleaningJob');
 const AppError = require('../utils/appError');
 const catchAsync = require('../utils/catchAsync');
 const APIFeatures = require('../utils/apiFeatures');
@@ -26,7 +29,13 @@ exports.getAllBuildings = catchAsync(async (req, res, next) => {
         baseFilter._id = { $in: assignedBuildings };
     }
 
-    let query = Building.find(baseFilter).populate('administrator', 'name email');
+    if (req.query.managementCompany) {
+        baseFilter.managementCompany = req.query.managementCompany;
+    }
+
+    let query = Building.find(baseFilter)
+        .populate('administrator', 'name email')
+        .populate('managementCompany', 'name paymentTerms primaryContactName');
     
     // Search functionality
     if (req.query.search) {
@@ -90,6 +99,7 @@ exports.getAllBuildings = catchAsync(async (req, res, next) => {
 
 exports.getBuilding = catchAsync(async (req, res, next) => {
     const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } })
+        .populate('managementCompany', 'name legalName phone email primaryContactName primaryContactPhone primaryContactEmail paymentTerms')
         .populate({
             path: 'reminders',
             select: '-__v',
@@ -169,6 +179,7 @@ exports.createBuilding = catchAsync(async (req, res, next) => {
             city: sanitizedBody.city || '',
             administrator: sanitizedBody.administrator || req.user._id,
             administratorName: sanitizedBody.administratorName || '',
+            managementCompany: sanitizedBody.managementCompany || null,
             serviceManagerEmail: sanitizedBody.serviceManagerEmail,
             paymentTerms: sanitizedBody.paymentTerms,
             description: sanitizedBody.description,
@@ -236,6 +247,13 @@ exports.updateBuilding = catchAsync(async (req, res, next) => {
         }
     });
     
+    // Normalize optional managementCompany field so clearing the dropdown stores null
+    if (Object.prototype.hasOwnProperty.call(updateData, 'managementCompany')) {
+        if (!updateData.managementCompany || updateData.managementCompany === '') {
+            updateData.managementCompany = null;
+        }
+    }
+
     if (updateData.latitude && updateData.longitude) {
         updateData.location = {
             coordinates: [updateData.longitude, updateData.latitude],
@@ -570,4 +588,238 @@ exports.deleteApartmentPhoto = catchAsync(async (req, res, next) => {
         status: 'success',
         data: null
     });
+});
+
+// ============================================================================
+// Digital Property File: Common Areas, Paint Specs, Documents & Financials
+// ============================================================================
+
+exports.getBuildingFinancialSummary = catchAsync(async (req, res, next) => {
+    const buildingId = req.params.id;
+    const building = await Building.findOne({ _id: buildingId, deleted: { $ne: true } }).select('_id name');
+    if (!building) {
+        return next(new AppError('No building found with that ID', 404));
+    }
+
+    const [invoices, workOrders, cleaningJobs] = await Promise.all([
+        Invoice.find({ building: buildingId, deleted: { $ne: true } }).select('status total subtotal taxAmount discount'),
+        WorkOrder.find({ building: buildingId, deleted: { $ne: true } }).select('status price cost estimatedCost actualCost'),
+        CleaningJob.find({ building: buildingId }).select('status clientBilling dsjCosts hasPendingAlert')
+    ]);
+
+    const invoiceSummary = invoices.reduce(
+        (acc, inv) => {
+            const total = Number(inv.total || 0);
+            if (inv.status === 'cancelled') return acc;
+            acc.totalCount += 1;
+            acc.totalBilled += total;
+            if (inv.status === 'paid') {
+                acc.totalPaid += total;
+                acc.paidCount += 1;
+            } else if (inv.status === 'overdue') {
+                acc.totalOverdue += total;
+                acc.totalPending += total;
+                acc.overdueCount += 1;
+            } else {
+                acc.totalPending += total;
+                acc.openCount += 1;
+            }
+            return acc;
+        },
+        { totalCount: 0, paidCount: 0, openCount: 0, overdueCount: 0, totalBilled: 0, totalPaid: 0, totalPending: 0, totalOverdue: 0 }
+    );
+
+    const woSummary = workOrders.reduce(
+        (acc, wo) => {
+            if (wo.status === 'cancelled') return acc;
+            acc.totalCount += 1;
+            if (wo.status === 'completed') acc.completedCount += 1;
+            else acc.openCount += 1;
+            acc.totalPrice += Number(wo.price || 0);
+            acc.totalCost += Number(wo.cost || wo.actualCost || wo.estimatedCost || 0);
+            return acc;
+        },
+        { totalCount: 0, openCount: 0, completedCount: 0, totalPrice: 0, totalCost: 0 }
+    );
+
+    const cleaningSummary = cleaningJobs.reduce(
+        (acc, job) => {
+            acc.totalCount += 1;
+            const billed = Number(job.clientBilling?.billedAmount || 0);
+            const cost = Number(job.dsjCosts?.total || 0);
+            acc.totalBilled += billed;
+            acc.totalCost += cost;
+            acc.estimatedProfit += billed - cost;
+            if (job.hasPendingAlert) acc.pendingAlerts += 1;
+            return acc;
+        },
+        { totalCount: 0, totalBilled: 0, totalCost: 0, estimatedProfit: 0, pendingAlerts: 0 }
+    );
+
+    res.status(200).json({
+        status: 'success',
+        data: {
+            summary: {
+                invoices: invoiceSummary,
+                workOrders: woSummary,
+                cleaning: cleaningSummary
+            }
+        }
+    });
+});
+
+// Common Areas CRUD
+exports.addCommonArea = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    if (!req.body.name || !String(req.body.name).trim()) {
+        return next(new AppError('Common area name is required', 400));
+    }
+
+    building.commonAreas.push({
+        name: String(req.body.name).trim(),
+        areaType: req.body.areaType || 'other',
+        floor: req.body.floor,
+        areaSqFt: req.body.areaSqFt,
+        status: req.body.status || 'active',
+        notes: req.body.notes,
+        createdBy: req.user?.id,
+        updatedBy: req.user?.id
+    });
+
+    await building.save({ validateModifiedOnly: true });
+    res.status(201).json({
+        status: 'success',
+        data: { commonArea: building.commonAreas[building.commonAreas.length - 1] }
+    });
+});
+
+exports.updateCommonArea = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    const area = building.commonAreas.id(req.params.areaId);
+    if (!area) return next(new AppError('Common area not found', 404));
+
+    ['name', 'areaType', 'floor', 'areaSqFt', 'status', 'notes'].forEach((field) => {
+        if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+            area[field] = req.body[field];
+        }
+    });
+    area.updatedAt = Date.now();
+    area.updatedBy = req.user?.id;
+
+    await building.save({ validateModifiedOnly: true });
+    res.status(200).json({ status: 'success', data: { commonArea: area } });
+});
+
+exports.deleteCommonArea = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    const area = building.commonAreas.id(req.params.areaId);
+    if (!area) return next(new AppError('Common area not found', 404));
+
+    building.commonAreas = building.commonAreas.filter((a) => a._id.toString() !== req.params.areaId);
+    await building.save({ validateModifiedOnly: true });
+    res.status(204).json({ status: 'success', data: null });
+});
+
+// Paint & Finish Specs CRUD
+exports.addPaintSpec = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    if (!req.body.surface || !req.body.colorCode) {
+        return next(new AppError('Surface and paint/finish code are required', 400));
+    }
+
+    building.paintSpecs.push({
+        surface: String(req.body.surface).trim(),
+        brand: req.body.brand,
+        colorName: req.body.colorName,
+        colorCode: String(req.body.colorCode).trim(),
+        sheen: req.body.sheen || 'eggshell',
+        locationScope: req.body.locationScope || 'All Units',
+        notes: req.body.notes,
+        createdBy: req.user?.id,
+        updatedBy: req.user?.id
+    });
+
+    await building.save({ validateModifiedOnly: true });
+    res.status(201).json({
+        status: 'success',
+        data: { paintSpec: building.paintSpecs[building.paintSpecs.length - 1] }
+    });
+});
+
+exports.updatePaintSpec = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    const spec = building.paintSpecs.id(req.params.specId);
+    if (!spec) return next(new AppError('Paint specification not found', 404));
+
+    ['surface', 'brand', 'colorName', 'colorCode', 'sheen', 'locationScope', 'notes'].forEach((field) => {
+        if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+            spec[field] = req.body[field];
+        }
+    });
+    spec.updatedAt = Date.now();
+    spec.updatedBy = req.user?.id;
+
+    await building.save({ validateModifiedOnly: true });
+    res.status(200).json({ status: 'success', data: { paintSpec: spec } });
+});
+
+exports.deletePaintSpec = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    const spec = building.paintSpecs.id(req.params.specId);
+    if (!spec) return next(new AppError('Paint specification not found', 404));
+
+    building.paintSpecs = building.paintSpecs.filter((s) => s._id.toString() !== req.params.specId);
+    await building.save({ validateModifiedOnly: true });
+    res.status(204).json({ status: 'success', data: null });
+});
+
+// Building Document Vault CRUD
+exports.addBuildingDocument = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    if (!req.body.title || !req.body.url) {
+        return next(new AppError('Document title and URL/file are required', 400));
+    }
+
+    building.documents.push({
+        title: String(req.body.title).trim(),
+        category: req.body.category || 'contract',
+        url: String(req.body.url).trim(),
+        filename: req.body.filename,
+        expirationDate: req.body.expirationDate || null,
+        notes: req.body.notes,
+        uploadedBy: req.user?.id
+    });
+
+    await building.save({ validateModifiedOnly: true });
+    res.status(201).json({
+        status: 'success',
+        data: { document: building.documents[building.documents.length - 1] }
+    });
+});
+
+exports.deleteBuildingDocument = catchAsync(async (req, res, next) => {
+    const building = await Building.findOne({ _id: req.params.id, deleted: { $ne: true } });
+    if (!building) return next(new AppError('No building found with that ID', 404));
+    const doc = building.documents.id(req.params.docId);
+    if (!doc) return next(new AppError('Document not found', 404));
+
+    if (doc.url && doc.url.startsWith('/uploads/documents/')) {
+        const filePath = path.join(__dirname, '..', 'public', doc.url);
+        if (fs.existsSync(filePath)) {
+            fs.unlink(filePath, (err) => {
+                if (err) console.error('Error deleting document file:', err);
+            });
+        }
+    }
+
+    building.documents = building.documents.filter((d) => d._id.toString() !== req.params.docId);
+    await building.save({ validateModifiedOnly: true });
+    res.status(204).json({ status: 'success', data: null });
 });

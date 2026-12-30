@@ -78,6 +78,92 @@ export const buildingsApiSlice = apiSlice.injectEndpoints({
         { type: 'Building', id: buildingId },
       ],
     }),
+    getBuildingFinancialSummary: builder.query({
+      query: (buildingId) => `/buildings/${buildingId}/financial-summary`,
+      providesTags: (result, error, buildingId) => [
+        { type: 'Building', id: buildingId },
+        'Invoice',
+        'WorkOrder',
+        'CleaningJob',
+      ],
+    }),
+    addCommonArea: builder.mutation({
+      query: ({ buildingId, data }) => ({
+        url: `/buildings/${buildingId}/common-areas`,
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    updateCommonArea: builder.mutation({
+      query: ({ buildingId, areaId, data }) => ({
+        url: `/buildings/${buildingId}/common-areas/${areaId}`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    deleteCommonArea: builder.mutation({
+      query: ({ buildingId, areaId }) => ({
+        url: `/buildings/${buildingId}/common-areas/${areaId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    addPaintSpec: builder.mutation({
+      query: ({ buildingId, data }) => ({
+        url: `/buildings/${buildingId}/paint-specs`,
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    updatePaintSpec: builder.mutation({
+      query: ({ buildingId, specId, data }) => ({
+        url: `/buildings/${buildingId}/paint-specs/${specId}`,
+        method: 'PATCH',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    deletePaintSpec: builder.mutation({
+      query: ({ buildingId, specId }) => ({
+        url: `/buildings/${buildingId}/paint-specs/${specId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    addBuildingDocument: builder.mutation({
+      query: ({ buildingId, data }) => ({
+        url: `/buildings/${buildingId}/documents`,
+        method: 'POST',
+        body: data,
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
+    deleteBuildingDocument: builder.mutation({
+      query: ({ buildingId, docId }) => ({
+        url: `/buildings/${buildingId}/documents/${docId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (result, error, { buildingId }) => [
+        { type: 'Building', id: buildingId },
+      ],
+    }),
   }),
 });
 
@@ -90,4 +176,13 @@ export const {
   useAddApartmentMutation,
   useUpdateApartmentMutation,
   useDeleteApartmentMutation,
+  useGetBuildingFinancialSummaryQuery,
+  useAddCommonAreaMutation,
+  useUpdateCommonAreaMutation,
+  useDeleteCommonAreaMutation,
+  useAddPaintSpecMutation,
+  useUpdatePaintSpecMutation,
+  useDeletePaintSpecMutation,
+  useAddBuildingDocumentMutation,
+  useDeleteBuildingDocumentMutation,
 } = buildingsApiSlice;

@@ -507,54 +507,55 @@ const InvoiceDetails = () => {
             }
           })()}
           
-          {/* Cost Summary - Show only actual work order prices */}
+          {/* Cost Summary - Subtotal, Discount, Tax, and Total */}
           <Card sx={{ mb: 3 }}>
             <CardHeader title="Cost Summary" />
             <CardContent>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                <Typography variant="body2">Total Work Order Value:</Typography>
-                <Typography variant="body2">
-                  {(() => {
-                    try {
-                      // Calculate total from latest work order prices
-                      const workOrders = invoice.workOrders || [];
-                      const calculatedTotal = workOrders.reduce((sum, item) => {
-                        const price = item.workOrder?.price !== undefined ? item.workOrder.price : (item.unitPrice || 0);
-                        const quantity = item.quantity || 1;
-                        return sum + (price * quantity);
-                      }, 0);
-                      return `$${calculatedTotal.toFixed(2)}`;
-                    } catch (error) {
-                      console.warn('Error rendering total:', error);
-                      return '$0.00';
-                    }
-                  })()}
-                </Typography>
-              </Box>
-              <Divider sx={{ my: 1 }} />
-              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="h6">Invoice Total:</Typography>
-                <Typography variant="h6">
-                  {(() => {
-                    try {
-                      // Calculate total from latest work order prices
-                      const workOrders = invoice.workOrders || [];
-                      const calculatedTotal = workOrders.reduce((sum, item) => {
-                        const price = item.workOrder?.price !== undefined ? item.workOrder.price : (item.unitPrice || 0);
-                        const quantity = item.quantity || 1;
-                        return sum + (price * quantity);
-                      }, 0);
-                      return `$${calculatedTotal.toFixed(2)}`;
-                    } catch (error) {
-                      console.warn('Error rendering total:', error);
-                      return '$0.00';
-                    }
-                  })()}
-                </Typography>
-              </Box>
-              <Typography variant="caption" color="textSecondary" sx={{ mt: 1, display: 'block' }}>
-                * Invoice shows actual work order prices with no additional fees or taxes
-              </Typography>
+              {(() => {
+                const workOrders = invoice.workOrders || [];
+                const subtotal = workOrders.length > 0
+                  ? workOrders.reduce((sum, item) => {
+                      const price = item.workOrder?.price !== undefined ? item.workOrder.price : (item.unitPrice || 0);
+                      const quantity = item.quantity || 1;
+                      return sum + (price * quantity);
+                    }, 0)
+                  : Number(invoice.subtotal || 0);
+                const discount = Number(invoice.discount || 0);
+                const taxableSubtotal = Math.max(0, subtotal - discount);
+                const taxRate = Number(invoice.taxRate || 0);
+                const taxAmount = Number(invoice.taxAmount || 0) > 0
+                  ? Number(invoice.taxAmount)
+                  : (taxRate > 0 ? taxableSubtotal * (taxRate / 100) : Number(invoice.tax || 0));
+                const grandTotal = taxableSubtotal + taxAmount;
+
+                return (
+                  <>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                      <Typography variant="body2">Subtotal:</Typography>
+                      <Typography variant="body2">${subtotal.toFixed(2)}</Typography>
+                    </Box>
+                    {discount > 0 && (
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                        <Typography variant="body2" color="error.main">Discount:</Typography>
+                        <Typography variant="body2" color="error.main">-${discount.toFixed(2)}</Typography>
+                      </Box>
+                    )}
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                      <Typography variant="body2">
+                        Tax{taxRate > 0 ? ` (${taxRate}%)` : ''}:
+                      </Typography>
+                      <Typography variant="body2">${taxAmount.toFixed(2)}</Typography>
+                    </Box>
+                    <Divider sx={{ my: 1 }} />
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <Typography variant="h6">Invoice Total:</Typography>
+                      <Typography variant="h6" color="primary.main">
+                        ${grandTotal.toFixed(2)}
+                      </Typography>
+                    </Box>
+                  </>
+                );
+              })()}
             </CardContent>
           </Card>
           

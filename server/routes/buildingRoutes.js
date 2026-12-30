@@ -86,4 +86,65 @@ router.delete(
   buildingController.deleteApartmentPhoto
 );
 
+// Property financial summary (invoices, work orders, cleaning)
+router.get(
+  '/:id/financial-summary',
+  authController.restrictTo('admin', 'manager', 'supervisor'),
+  buildingController.getBuildingFinancialSummary
+);
+
+// Common Areas routes
+router.post(
+  '/:id/common-areas',
+  authController.restrictTo('admin', 'manager'),
+  logActivity('CommonArea', 'create'),
+  buildingController.addCommonArea
+);
+router
+  .route('/:id/common-areas/:areaId')
+  .patch(
+    authController.restrictTo('admin', 'manager'),
+    logActivity('CommonArea', 'update'),
+    buildingController.updateCommonArea
+  )
+  .delete(
+    authController.restrictTo('admin', 'manager'),
+    logActivity('CommonArea', 'delete'),
+    buildingController.deleteCommonArea
+  );
+
+// Paint & Finish Specs routes
+router.post(
+  '/:id/paint-specs',
+  authController.restrictTo('admin', 'manager', 'supervisor'),
+  logActivity('PaintSpec', 'create'),
+  buildingController.addPaintSpec
+);
+router
+  .route('/:id/paint-specs/:specId')
+  .patch(
+    authController.restrictTo('admin', 'manager', 'supervisor'),
+    logActivity('PaintSpec', 'update'),
+    buildingController.updatePaintSpec
+  )
+  .delete(
+    authController.restrictTo('admin', 'manager'),
+    logActivity('PaintSpec', 'delete'),
+    buildingController.deletePaintSpec
+  );
+
+// Property Document Vault routes
+router.post(
+  '/:id/documents',
+  authController.restrictTo('admin', 'manager'),
+  logActivity('BuildingDocument', 'create'),
+  buildingController.addBuildingDocument
+);
+router.delete(
+  '/:id/documents/:docId',
+  authController.restrictTo('admin', 'manager'),
+  logActivity('BuildingDocument', 'delete'),
+  buildingController.deleteBuildingDocument
+);
+
 module.exports = router;

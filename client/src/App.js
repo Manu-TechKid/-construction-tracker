@@ -88,6 +88,7 @@ import EmployeeProfilesAdmin from './pages/employeeProfiles/EmployeeProfilesAdmi
 import MyPayStubs from './pages/payStubs/MyPayStubs';
 import PayStubsAdmin from './pages/payStubs/PayStubsAdmin';
 import BuildingActivityLog from './pages/buildingActivities/BuildingActivityLog';
+import ManagementCompanies from './pages/managementCompanies/ManagementCompanies';
 
 // Route Protection
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -243,6 +244,16 @@ const AppContent = () => {
                       element={
                         <RoleBasedRoute requiredPermissions={['read:employeeprofiles']}>
                           <EmployeeProfilesAdmin />
+                        </RoleBasedRoute>
+                      }
+                    />
+
+                    {/* Management Companies */}
+                    <Route
+                      path="management-companies"
+                      element={
+                        <RoleBasedRoute requiredPermissions={['read:buildings']}>
+                          <ManagementCompanies />
                         </RoleBasedRoute>
                       }
                     />

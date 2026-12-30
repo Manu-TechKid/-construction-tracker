@@ -165,9 +165,18 @@ invoiceSchema.post('findOne', function(doc) {
 
 // Method to calculate totals
 invoiceSchema.methods.calculateTotals = function() {
-    const items = (this.workOrders && this.workOrders.length > 0) ? this.workOrders : this.lineItems;
-    this.subtotal = items.reduce((sum, item) => sum + (item.totalPrice || 0), 0);
-    this.total = this.subtotal + (this.tax || 0);
+    const items = (this.workOrders && this.workOrders.length > 0) ? this.workOrders : (this.lineItems || []);
+    this.subtotal = items.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+    const discount = Number(this.discount) || 0;
+    const taxableSubtotal = Math.max(0, this.subtotal - discount);
+    const resolvedTaxAmount =
+        typeof this.taxAmount === 'number' && this.taxAmount > 0
+            ? this.taxAmount
+            : (Number(this.taxRate) > 0
+                ? taxableSubtotal * (Number(this.taxRate) / 100)
+                : (Number(this.tax) || 0));
+    this.taxAmount = Number(resolvedTaxAmount.toFixed(2));
+    this.total = Number((taxableSubtotal + this.taxAmount).toFixed(2));
 };
 
 const Invoice = mongoose.model('Invoice', invoiceSchema);

@@ -163,8 +163,9 @@ exports.protect = catchAsync(async (req, res, next) => {
   if (isDev) console.log('Final token:', token ? 'Present' : 'Missing');
 
   if (!token) {
-    if (isDev) console.log('No token found, returning next()');
-    return next();
+    return next(
+      new AppError('You are not logged in! Please log in to get access.', 401)
+    );
   }
 
   // 2) Verification token
@@ -172,10 +173,10 @@ exports.protect = catchAsync(async (req, res, next) => {
   try {
     decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
   } catch (err) {
-    // If token is invalid, just clear the user and move on.
-    // This allows public routes to still be accessed.
     req.user = null;
-    return next();
+    return next(
+      new AppError('Invalid or expired token. Please log in again.', 401)
+    );
   }
 
   // 3) Check if user still exists
@@ -234,6 +235,11 @@ exports.protect = catchAsync(async (req, res, next) => {
 
 exports.restrictTo = (...roles) => {
   return (req, res, next) => {
+    if (!req.user) {
+      return next(
+        new AppError('You are not logged in! Please log in to get access.', 401)
+      );
+    }
     if (!roles.includes(req.user.role)) {
       return next(
         new AppError('You do not have permission to perform this action', 403)

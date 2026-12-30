@@ -226,6 +226,7 @@ const DashboardLayout = () => {
       items.push({ text: 'General Cleaning', icon: <CleaningServicesIcon fontSize="small" />, path: '/general-cleaning', group: 'Core Operations' });
     }
     if (hasPermission(['read:buildings'])) {
+      items.push({ text: 'Management Co.', icon: <BusinessIcon fontSize="small" />, path: '/management-companies', group: 'Core Operations' });
       items.push({ text: 'Buildings', icon: <BusinessIcon fontSize="small" />, path: '/buildings', group: 'Core Operations' });
     }
     if (!isWorker && hasPermission(['read:workorders'])) {

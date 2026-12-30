@@ -249,4 +249,63 @@ router.patch('/photo/:workOrderId/:photoId', catchAsync(async (req, res, next) =
   });
 }));
 
+// Building document vault upload (PDF, images, Word, Excel)
+const documentStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadPath = path.join(__dirname, '../public/uploads/documents');
+    if (!fs.existsSync(uploadPath)) {
+      fs.mkdirSync(uploadPath, { recursive: true });
+    }
+    cb(null, uploadPath);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const safeExt = path.extname(file.originalname).replace(/[^a-zA-Z0-9.]/g, '');
+    cb(null, `building-doc-${uniqueSuffix}${safeExt}`);
+  }
+});
+
+const documentMimeTypes = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/plain'
+]);
+
+const buildingDocumentUpload = multer({
+  storage: documentStorage,
+  fileFilter: (req, file, cb) => {
+    if (documentMimeTypes.has(file.mimetype) || file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new AppError('Allowed file types: PDF, images, Word, Excel, or TXT', 400), false);
+    }
+  },
+  limits: {
+    fileSize: 15 * 1024 * 1024
+  }
+});
+
+router.post('/building-document', buildingDocumentUpload.single('document'), catchAsync(async (req, res, next) => {
+  if (!req.file) {
+    return next(new AppError('No document file provided', 400));
+  }
+
+  res.status(201).json({
+    status: 'success',
+    data: {
+      document: {
+        url: `/uploads/documents/${req.file.filename}`,
+        filename: req.file.originalname || req.file.filename,
+        uploadedAt: new Date()
+      }
+    }
+  });
+}));
+
 module.exports = router;

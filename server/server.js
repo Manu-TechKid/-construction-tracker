@@ -12,7 +12,6 @@ const hpp = require('hpp');
 const mongoSanitize = require('express-mongo-sanitize');
 const xss = require('xss-clean');
 const cookieParser = require('cookie-parser');
-const compression = require('compression');
 // Individual route imports removed - now handled by centralized routes/index.js
 
 // Import routes
@@ -62,7 +61,12 @@ app.use('/api', limiter);
 // Body parser, reading data from body into req.body
 app.use(express.json({ limit: '50mb' }));
 
-// CORS - CRITICAL FIX for admin.servicesdsj.com
+const envOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+// CORS whitelist for admin.servicesdsj.com and authorized clients
 const allowedOrigins = [
   'https://admin.servicesdsj.com',
   'http://admin.servicesdsj.com',
@@ -71,8 +75,8 @@ const allowedOrigins = [
   'https://construction-tracker-webapp.onrender.com',
   'http://localhost:3000',
   'http://localhost:3001',
-  process.env.CORS_ORIGIN
-].filter(Boolean);
+  ...envOrigins
+];
 
 if (isDev) console.log('🔒 CORS Allowed Origins:', allowedOrigins);
 
@@ -84,15 +88,14 @@ const corsOptions = {
       if (isDev) console.log('✅ CORS: Allowing request with no origin');
       return callback(null, true);
     }
-    
-    if (allowedOrigins.indexOf(origin) !== -1) {
+
+    if (allowedOrigins.includes(origin)) {
       if (isDev) console.log('✅ CORS: Origin allowed:', origin);
-      callback(null, true);
-    } else {
-      if (isDev) console.log('⚠️ CORS: Origin NOT in whitelist:', origin);
-      // TEMPORARILY allow all origins for debugging
-      callback(null, true);
+      return callback(null, true);
     }
+
+    console.warn('⚠️ CORS: Blocked request from unauthorized origin:', origin);
+    return callback(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
@@ -340,16 +343,14 @@ const startServer = async () => {
     console.error('Exiting due to database connection failure');
     process.exit(1);
   }
-  
-  // Handle uncaught exceptions
-  process.on('uncaughtException', (err) => {
-    console.error('UNCAUGHT EXCEPTION! Shutting down...');
-    console.error(err.name, err.message);
-    server.close(() => {
-      process.exit(1);
-    });
-  });
 };
+
+// Handle uncaught exceptions at top level
+process.on('uncaughtException', (err) => {
+  console.error('UNCAUGHT EXCEPTION! Shutting down...');
+  console.error(err.name, err.message);
+  process.exit(1);
+});
 
 // Start the application
 startServer();

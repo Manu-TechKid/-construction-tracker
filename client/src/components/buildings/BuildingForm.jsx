@@ -10,12 +10,18 @@ import {
   TextField,
   Typography,
   Divider,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
 } from '@mui/material';
+import { useGetManagementCompaniesQuery } from '../../features/managementCompanies/managementCompaniesApiSlice';
 
 const validationSchema = Yup.object().shape({
   name: Yup.string().required('Building name is required'),
   address: Yup.string().required('Address is required'),
   city: Yup.string().required('City is required'),
+  managementCompany: Yup.string().nullable(),
   
   // Contact fields - All optional but if email provided, name and phone required
   generalManagerName: Yup.string().when('generalManagerEmail', {
@@ -57,6 +63,14 @@ const BuildingForm = ({
   isEdit = false,
   onCancel,
 }) => {
+  const { data: companiesData } = useGetManagementCompaniesQuery();
+  const managementCompanies = companiesData?.data?.managementCompanies || [];
+
+  const normalizedManagementCompany =
+    typeof initialValuesProp?.managementCompany === 'object' && initialValuesProp?.managementCompany !== null
+      ? initialValuesProp.managementCompany._id || ''
+      : initialValuesProp?.managementCompany || '';
+
   const initialValues = {
     name: '',
     address: '',
@@ -74,7 +88,8 @@ const BuildingForm = ({
     thirdContactEmail: '',
     thirdContactPhone: '',
     
-    ...initialValuesProp
+    ...initialValuesProp,
+    managementCompany: normalizedManagementCompany,
   };
 
   const formik = useFormik({
@@ -138,7 +153,7 @@ const BuildingForm = ({
                     />
                   </Grid>
                   
-                  <Grid item xs={12}>
+                  <Grid item xs={12} sm={6}>
                     <TextField
                       fullWidth
                       id="city"
@@ -152,6 +167,29 @@ const BuildingForm = ({
                       variant="outlined"
                       margin="normal"
                     />
+                  </Grid>
+
+                  <Grid item xs={12} sm={6}>
+                    <FormControl fullWidth margin="normal">
+                      <InputLabel id="managementCompany-label">Management Company (Optional)</InputLabel>
+                      <Select
+                        labelId="managementCompany-label"
+                        id="managementCompany"
+                        name="managementCompany"
+                        label="Management Company (Optional)"
+                        value={formik.values.managementCompany || ''}
+                        onChange={formik.handleChange}
+                      >
+                        <MenuItem value="">
+                          <em>None / Independent</em>
+                        </MenuItem>
+                        {managementCompanies.map((company) => (
+                          <MenuItem key={company._id} value={company._id}>
+                            {company.name}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
                   </Grid>
                 </Grid>
               </CardContent>
