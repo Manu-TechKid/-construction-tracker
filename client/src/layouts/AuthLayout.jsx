@@ -10,30 +10,39 @@ const snowfall = keyframes`
     opacity: 0;
   }
   10% {
-    opacity: 0.9;
+    opacity: 0.92;
   }
   50% {
-    transform: translateY(50vh) translateX(18px);
+    transform: translateY(50vh) translateX(20px);
   }
   90% {
-    opacity: 0.7;
+    opacity: 0.72;
   }
   100% {
-    transform: translateY(104vh) translateX(-10px);
+    transform: translateY(104vh) translateX(-12px);
     opacity: 0;
   }
 `;
 
 const twinkle = keyframes`
   0%, 100% {
-    opacity: 0.72;
-    transform: scale(0.95);
+    opacity: 0.65;
+    transform: scale(0.92);
     filter: brightness(0.95);
   }
   50% {
     opacity: 1;
-    transform: scale(1.12);
-    filter: brightness(1.3);
+    transform: scale(1.16);
+    filter: brightness(1.35);
+  }
+`;
+
+const shimmerBorder = keyframes`
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
   }
 `;
 
@@ -44,27 +53,30 @@ const isFestiveSeason = () => {
   return month === 11 || (month === 0 && day <= 7);
 };
 
+// Distinct Winter Midnight / Champagne-Gold & Ice-Blue festive bulb palette
 const LIGHT_COLORS = [
-  { color: '#ef4444', glow: 'rgba(239, 68, 68, 0.75)' },  // Festive red
-  { color: '#facc15', glow: 'rgba(250, 204, 21, 0.75)' }, // Warm gold
-  { color: '#22c55e', glow: 'rgba(34, 197, 94, 0.75)' },  // Evergreen
-  { color: '#3b82f6', glow: 'rgba(59, 130, 246, 0.75)' }, // Winter blue
+  { color: '#fde68a', glow: 'rgba(253, 230, 138, 0.8)' },  // Champagne gold
+  { color: '#67e8f9', glow: 'rgba(103, 232, 249, 0.8)' },  // Ice cyan
+  { color: '#f9a8d4', glow: 'rgba(249, 168, 212, 0.75)' }, // Winter rose
+  { color: '#f8fafc', glow: 'rgba(248, 250, 252, 0.85)' }, // Pearl white
+  { color: '#a78bfa', glow: 'rgba(167, 139, 250, 0.78)' }, // Aurora violet
 ];
 
-// Deterministic snowflake layout so renders never jump
-const SNOWFLAKES = Array.from({ length: 38 }, (_, i) => ({
+// Deterministic snowflake & sparkle layout so renders stay silky smooth
+const SNOWFLAKES = Array.from({ length: 42 }, (_, i) => ({
   id: i,
-  left: ((i * 29 + 7) % 98) + 1,
-  size: (i % 4 === 0 ? 5 : i % 3 === 0 ? 3.5 : 2.5),
-  duration: 7 + (i % 7) * 1.4,
-  delay: -((i * 1.3) % 10),
-  opacity: 0.35 + ((i % 5) * 0.13),
+  left: ((i * 23 + 11) % 98) + 1,
+  size: i % 5 === 0 ? 5.5 : i % 3 === 0 ? 3.5 : 2.5,
+  duration: 7.5 + (i % 7) * 1.35,
+  delay: -((i * 1.4) % 11),
+  opacity: 0.35 + ((i % 5) * 0.14),
+  tint: i % 4 === 0 ? '#bae6fd' : i % 7 === 0 ? '#fef08a' : '#ffffff',
 }));
 
 const AuthLayout = ({ children }) => {
   const logoUrl = process.env.REACT_APP_DSJ_LOGO_URL;
   const festive = useMemo(() => isFestiveSeason(), []);
-  const bulbCount = 14;
+  const bulbCount = 15;
 
   return (
     <Box
@@ -75,7 +87,7 @@ const AuthLayout = ({ children }) => {
         backgroundColor: 'background.default',
       }}
     >
-      {/* Left Branded Panel — Festive dark emerald/slate split-screen */}
+      {/* Left Branded Panel — Distinct Winter Midnight Navy & Aurora festive theme */}
       <Box
         sx={{
           flex: { xs: 'none', md: '1 1 50%' },
@@ -90,8 +102,8 @@ const AuthLayout = ({ children }) => {
           py: { xs: 5, md: 6 },
           color: '#ffffff',
           background: festive
-            ? 'radial-gradient(circle at 18% 20%, rgba(185, 28, 28, 0.24), transparent 44%), radial-gradient(circle at 82% 82%, rgba(202, 138, 4, 0.14), transparent 42%), radial-gradient(circle at 50% 48%, rgba(16, 185, 129, 0.14), transparent 55%), linear-gradient(155deg, #071b14 0%, #0d2b20 48%, #0c1715 100%)'
-            : 'radial-gradient(circle at 20% 25%, rgba(16, 185, 129, 0.14), transparent 45%), radial-gradient(circle at 80% 75%, rgba(37, 99, 235, 0.16), transparent 45%), linear-gradient(155deg, #061713 0%, #0b241e 48%, #0f172a 100%)',
+            ? 'radial-gradient(circle at 18% 22%, rgba(99, 102, 241, 0.28), transparent 44%), radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.2), transparent 40%), radial-gradient(circle at 72% 84%, rgba(250, 204, 21, 0.16), transparent 42%), linear-gradient(150deg, #090d24 0%, #11193b 48%, #1e1638 100%)'
+            : 'radial-gradient(circle at 20% 25%, rgba(56, 189, 248, 0.16), transparent 45%), radial-gradient(circle at 80% 75%, rgba(99, 102, 241, 0.18), transparent 45%), linear-gradient(155deg, #090f20 0%, #0f172a 55%, #1e293b 100%)',
         }}
       >
         {/* Subtle Architectural Grid Overlay */}
@@ -100,13 +112,13 @@ const AuthLayout = ({ children }) => {
             position: 'absolute',
             inset: 0,
             backgroundImage:
-              'linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)',
+              'linear-gradient(rgba(226, 232, 240, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(226, 232, 240, 0.04) 1px, transparent 1px)',
             backgroundSize: '54px 54px',
             pointerEvents: 'none',
           }}
         />
 
-        {/* Twinkling Holiday String Lights along top edge */}
+        {/* Sparkling Winter-Gold & Ice-Blue String Lights */}
         {festive && (
           <Box
             aria-hidden="true"
@@ -115,45 +127,35 @@ const AuthLayout = ({ children }) => {
               top: 0,
               left: 0,
               right: 0,
-              height: 52,
+              height: 54,
               pointerEvents: 'none',
               zIndex: 2,
               overflow: 'hidden',
             }}
           >
-            {/* Curved string wire SVG */}
             <svg
-              viewBox="0 0 1400 44"
+              viewBox="0 0 1500 44"
               preserveAspectRatio="none"
-              style={{ width: '100%', height: 40, display: 'block' }}
+              style={{ width: '100%', height: 42, display: 'block' }}
             >
               {Array.from({ length: bulbCount }, (_, i) => {
-                const seg = 1400 / bulbCount;
+                const seg = 1500 / bulbCount;
                 const x1 = i * seg;
                 const x2 = (i + 1) * seg;
                 const cx = (x1 + x2) / 2;
                 return (
                   <path
                     key={i}
-                    d={`M ${x1} 2 Q ${cx} 26 ${x2} 2`}
-                    stroke="rgba(226, 232, 240, 0.32)"
-                    strokeWidth="1.4"
+                    d={`M ${x1} 2 Q ${cx} 28 ${x2} 2`}
+                    stroke="rgba(226, 232, 240, 0.36)"
+                    strokeWidth="1.3"
                     fill="none"
                   />
                 );
               })}
             </svg>
 
-            {/* Glowing Bulbs */}
-            <Box
-              sx={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 44,
-              }}
-            >
+            <Box sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 46 }}>
               {Array.from({ length: bulbCount }, (_, i) => {
                 const light = LIGHT_COLORS[i % LIGHT_COLORS.length];
                 const leftPct = ((i + 0.5) / bulbCount) * 100;
@@ -163,7 +165,7 @@ const AuthLayout = ({ children }) => {
                     sx={{
                       position: 'absolute',
                       left: `${leftPct}%`,
-                      top: 13,
+                      top: 14,
                       transform: 'translateX(-50%)',
                       display: 'flex',
                       flexDirection: 'column',
@@ -174,18 +176,18 @@ const AuthLayout = ({ children }) => {
                       sx={{
                         width: 4,
                         height: 4,
-                        bgcolor: 'rgba(203, 213, 225, 0.55)',
+                        bgcolor: 'rgba(226, 232, 240, 0.6)',
                         borderRadius: '2px 2px 0 0',
                       }}
                     />
                     <Box
                       sx={{
-                        width: 9,
-                        height: 13,
+                        width: 8,
+                        height: 12,
                         borderRadius: '50% 50% 45% 45%',
                         backgroundColor: light.color,
-                        boxShadow: `0 0 10px 2px ${light.glow}, 0 0 22px 6px ${light.glow}`,
-                        animation: `${twinkle} ${2.2 + (i % 4) * 0.55}s ease-in-out ${(i % 5) * 0.35}s infinite`,
+                        boxShadow: `0 0 10px 2px ${light.glow}, 0 0 24px 6px ${light.glow}`,
+                        animation: `${twinkle} ${1.9 + (i % 4) * 0.5}s ease-in-out ${(i % 6) * 0.32}s infinite`,
                       }}
                     />
                   </Box>
@@ -195,7 +197,7 @@ const AuthLayout = ({ children }) => {
           </Box>
         )}
 
-        {/* Gentle Falling Snowflakes */}
+        {/* Drifting Snow & Winter Sparkles */}
         {festive && (
           <Box
             aria-hidden="true"
@@ -217,9 +219,9 @@ const AuthLayout = ({ children }) => {
                   width: flake.size,
                   height: flake.size,
                   borderRadius: '50%',
-                  backgroundColor: '#ffffff',
+                  backgroundColor: flake.tint,
                   opacity: flake.opacity,
-                  boxShadow: flake.size >= 4 ? '0 0 6px rgba(255,255,255,0.65)' : 'none',
+                  boxShadow: flake.size >= 3.5 ? `0 0 7px ${flake.tint}` : 'none',
                   animation: `${snowfall} ${flake.duration}s linear ${flake.delay}s infinite`,
                 }}
               />
@@ -242,7 +244,7 @@ const AuthLayout = ({ children }) => {
                   objectFit: 'cover',
                   bgcolor: '#ffffff',
                   p: 0.4,
-                  boxShadow: '0 8px 28px rgba(0,0,0,0.4)',
+                  boxShadow: '0 8px 28px rgba(0,0,0,0.45)',
                 }}
               />
             ) : null}
@@ -261,7 +263,7 @@ const AuthLayout = ({ children }) => {
               </Typography>
               <Typography
                 variant="caption"
-                sx={{ color: 'rgba(203, 213, 225, 0.85)', letterSpacing: '0.06em', textTransform: 'uppercase' }}
+                sx={{ color: 'rgba(186, 230, 253, 0.9)', letterSpacing: '0.06em', textTransform: 'uppercase' }}
               >
                 DSJ Construction & Services LLC
               </Typography>
@@ -287,7 +289,7 @@ const AuthLayout = ({ children }) => {
               'Work orders, invoicing, payroll & apartment history',
             ].map((item) => (
               <Stack key={item} direction="row" spacing={1.25} alignItems="center">
-                <CheckCircleOutlineIcon sx={{ fontSize: 18, color: '#34d399' }} />
+                <CheckCircleOutlineIcon sx={{ fontSize: 18, color: '#67e8f9' }} />
                 <Typography variant="body2" sx={{ color: 'rgba(226, 232, 240, 0.88)' }}>
                   {item}
                 </Typography>
@@ -299,9 +301,9 @@ const AuthLayout = ({ children }) => {
             direction="row"
             spacing={0.75}
             alignItems="center"
-            sx={{ display: { xs: 'none', md: 'inline-flex' }, color: 'rgba(203, 213, 225, 0.85)' }}
+            sx={{ display: { xs: 'none', md: 'inline-flex' }, color: 'rgba(186, 230, 253, 0.82)' }}
           >
-            <VerifiedUserOutlinedIcon sx={{ fontSize: 16, color: '#60a5fa' }} />
+            <VerifiedUserOutlinedIcon sx={{ fontSize: 16, color: '#fde68a' }} />
             <Typography variant="caption">256-bit encrypted portal</Typography>
           </Stack>
         </Box>
@@ -321,16 +323,17 @@ const AuthLayout = ({ children }) => {
         }}
       >
         <Box sx={{ width: '100%', maxWidth: 420 }}>
-          {/* Festive Holiday Greeting Banner (auto-active Dec 1 – Jan 7) */}
+          {/* Distinct Royal-Indigo & Champagne-Gold Shimmer Festive Banner */}
           {festive && (
             <Box
               sx={{
                 mb: 3,
-                p: '3px',
+                p: '2px',
                 borderRadius: 2.5,
-                background:
-                  'repeating-linear-gradient(135deg, #b91c1c 0px, #b91c1c 10px, #f8fafc 10px, #f8fafc 20px, #15803d 20px, #15803d 30px, #f8fafc 30px, #f8fafc 40px)',
-                boxShadow: '0 8px 20px rgba(153, 27, 27, 0.22)',
+                background: 'linear-gradient(90deg, #6366f1, #38bdf8, #fde68a, #a78bfa, #6366f1)',
+                backgroundSize: '200% 200%',
+                animation: `${shimmerBorder} 6s linear infinite`,
+                boxShadow: '0 8px 24px rgba(30, 27, 75, 0.22)',
               }}
             >
               <Stack
@@ -341,16 +344,21 @@ const AuthLayout = ({ children }) => {
                   px: 2,
                   py: 1.25,
                   borderRadius: 2,
-                  bgcolor: '#7f1d1d',
-                  color: '#fef2f2',
+                  background: 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%)',
+                  color: '#f8fafc',
                 }}
               >
                 <Typography component="span" sx={{ fontSize: 22, lineHeight: 1 }}>
-                  🎄
+                  ✨
                 </Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.35, color: '#ffffff' }}>
-                  Merry Christmas and a Happy New Year from the DSJ team!
-                </Typography>
+                <Box>
+                  <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.25, color: '#fef9c3' }}>
+                    Season&apos;s Greetings &amp; Happy New Year!
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: 'rgba(186, 230, 253, 0.9)' }}>
+                    Warm wishes from the DSJ Construction &amp; Services team
+                  </Typography>
+                </Box>
               </Stack>
             </Box>
           )}
