@@ -1,88 +1,29 @@
 import { createTheme } from '@mui/material/styles';
 
-// Common theme settings
+// Modern shared theme inspired by clean enterprise split-screen UI
 const commonTheme = {
   typography: {
-    fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
-    h1: {
-      fontSize: { xs: '1.75rem', sm: '2rem', md: '2.5rem' },
-      fontWeight: 500,
-      lineHeight: 1.2,
-    },
-    h2: {
-      fontSize: { xs: '1.5rem', sm: '1.75rem', md: '2rem' },
-      fontWeight: 500,
-      lineHeight: 1.2,
-    },
-    h3: {
-      fontSize: { xs: '1.25rem', sm: '1.5rem', md: '1.75rem' },
-      fontWeight: 500,
-      lineHeight: 1.2,
-    },
-    h4: {
-      fontSize: { xs: '1.25rem', sm: '1.375rem', md: '1.75rem' },
-      fontWeight: 600,
-      lineHeight: 1.2,
-    },
-    h5: {
-      fontSize: { xs: '1.125rem', sm: '1.25rem', md: '1.5rem' },
-      fontWeight: 600,
-      lineHeight: 1.2,
-    },
-    h6: {
-      fontSize: { xs: '1rem', sm: '1.125rem', md: '1.375rem' },
-      fontWeight: 600,
-      lineHeight: 1.2,
-    },
-    body1: {
-      fontSize: { xs: '0.9375rem', sm: '1rem', md: '1.125rem' },
-      lineHeight: 1.5,
-    },
-    body2: {
-      fontSize: { xs: '0.8125rem', sm: '0.875rem', md: '1rem' },
-      lineHeight: 1.4,
-    },
-    subtitle1: {
-      fontSize: { xs: '0.9375rem', sm: '1rem', md: '1.125rem' },
-    },
-    subtitle2: {
-      fontSize: { xs: '0.8125rem', sm: '0.875rem', md: '0.9375rem' },
-    },
-    caption: {
-      fontSize: { xs: '0.6875rem', sm: '0.75rem', md: '0.8125rem' },
-    },
+    fontFamily: '"Inter", "Segoe UI", "Roboto", "Helvetica", "Arial", sans-serif',
+    h1: { fontWeight: 700, letterSpacing: '-0.025em', lineHeight: 1.2 },
+    h2: { fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.2 },
+    h3: { fontWeight: 600, letterSpacing: '-0.015em', lineHeight: 1.25 },
+    h4: { fontWeight: 700, letterSpacing: '-0.015em', lineHeight: 1.25 },
+    h5: { fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.3 },
+    h6: { fontWeight: 600, lineHeight: 1.35 },
     button: {
       textTransform: 'none',
-      fontWeight: 500,
-      fontSize: { xs: '0.875rem', sm: '0.9375rem', md: '1rem' },
+      fontWeight: 600,
     },
   },
   shape: {
-    borderRadius: 8,
+    borderRadius: 10,
   },
   components: {
     MuiCssBaseline: {
       styleOverrides: {
-        '@media (max-width: 600px)': {
-          html: {
-            fontSize: '14px',
-          },
-          body: {
-            fontSize: '14px',
-          },
-        },
-        '@media (min-width: 601px) and (max-width: 960px)': {
-          html: {
-            fontSize: '15px',
-          },
-          body: {
-            fontSize: '15px',
-          },
-        },
-        '@media (min-width: 768px) and (max-width: 1024px)': {
-          html: {
-            fontSize: '16px',
-          },
+        body: {
+          WebkitFontSmoothing: 'antialiased',
+          MozOsxFontSmoothing: 'grayscale',
         },
       },
     },
@@ -97,58 +38,75 @@ const commonTheme = {
       styleOverrides: {
         root: {
           borderRadius: 8,
-          padding: { xs: '10px 16px', sm: '8px 16px' },
-          minHeight: { xs: 44, sm: 40, md: 36 },
-          fontSize: { xs: '0.875rem', sm: '0.9375rem', md: '1rem' },
-          fontWeight: 500,
+          fontWeight: 600,
           textTransform: 'none',
-        },
-      },
-    },
-    MuiIconButton: {
-      styleOverrides: {
-        root: {
-          minWidth: { xs: 48, sm: 40 },
-          minHeight: { xs: 48, sm: 40 },
-          padding: { xs: 12, sm: 8 },
+          boxShadow: 'none',
+          '&:hover': {
+            boxShadow: 'none',
+          },
         },
       },
     },
     MuiCard: {
       styleOverrides: {
         root: {
-          borderRadius: { xs: 8, sm: 12 },
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
-          margin: { xs: 1, sm: 2 },
+          borderRadius: 12,
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiPaper: {
+      styleOverrides: {
+        root: {
+          backgroundImage: 'none',
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: 8,
+        },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: {
+          fontWeight: 500,
+          borderRadius: 6,
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        head: {
+          fontWeight: 600,
+          fontSize: '0.78rem',
+          textTransform: 'uppercase',
+          letterSpacing: '0.04em',
+        },
+        root: {
+          '@media (max-width: 768px)': {
+            padding: '8px 4px',
+            fontSize: '0.85rem',
+          },
         },
       },
     },
     MuiMenu: {
       styleOverrides: {
         paper: {
+          borderRadius: 10,
           '@media (max-width: 768px)': {
             minWidth: 200,
             '& .MuiMenuItem-root': {
               minHeight: 48,
               padding: '12px 16px',
-              fontSize: '1rem',
             },
           },
         },
       },
     },
-    MuiMenuItem: {
-      styleOverrides: {
-        root: {
-          '@media (max-width: 768px)': {
-            minHeight: 48,
-            padding: '12px 16px',
-            fontSize: '1rem',
-          },
-        },
-      },
-    },
-    // Time Picker specific fixes
     MuiClock: {
       styleOverrides: {
         root: {
@@ -156,31 +114,6 @@ const commonTheme = {
           '@media (max-width: 768px)': {
             width: '100%',
             maxWidth: 280,
-          },
-        },
-      },
-    },
-    MuiClockPointer: {
-      styleOverrides: {
-        root: {
-          '@media (max-width: 768px)': {
-            '&:focus': {
-              outline: '2px solid',
-              outlineColor: 'primary.main',
-            },
-          },
-        },
-      },
-    },
-    MuiPickersLayout: {
-      styleOverrides: {
-        root: {
-          '@media (max-width: 768px)': {
-            '& .MuiPickersLayout-contentWrapper': {
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-            },
           },
         },
       },
@@ -195,147 +128,117 @@ const commonTheme = {
         },
       },
     },
-    // Table responsiveness
-    MuiTable: {
-      styleOverrides: {
-        root: {
-          '@media (max-width: 768px)': {
-            '& .MuiTableCell-root': {
-              padding: '8px 4px',
-              fontSize: '0.875rem',
-            },
-          },
-        },
-      },
-    },
-    MuiTableCell: {
-      styleOverrides: {
-        root: {
-          '@media (max-width: 768px)': {
-            padding: '8px 4px',
-            fontSize: '0.875rem',
-            '&:first-of-type': {
-              paddingLeft: 8,
-            },
-            '&:last-of-type': {
-              paddingRight: 8,
-            },
-          },
-        },
-      },
-    },
   },
 };
 
-// Light theme
+// Light theme — airy cool-slate canvas, crisp hairline borders, confident blue primary
 const lightTheme = createTheme({
   ...commonTheme,
   palette: {
     mode: 'light',
     primary: {
-      main: '#1976d2',
-      light: '#42a5f5',
-      dark: '#1565c0',
+      main: '#2563eb',
+      light: '#60a5fa',
+      dark: '#1d4ed8',
       contrastText: '#ffffff',
     },
     secondary: {
-      main: '#9c27b0',
-      light: '#ba68c8',
-      dark: '#7b1fa2',
+      main: '#0f766e',
+      light: '#2dd4bf',
+      dark: '#115e59',
       contrastText: '#ffffff',
     },
     error: {
-      main: '#d32f2f',
-      light: '#ef5350',
-      dark: '#c62828',
+      main: '#dc2626',
+      light: '#f87171',
+      dark: '#b91c1c',
       contrastText: '#ffffff',
     },
     warning: {
-      main: '#ed6c02',
-      light: '#ff9800',
-      dark: '#e65100',
+      main: '#d97706',
+      light: '#fbbf24',
+      dark: '#b45309',
       contrastText: '#ffffff',
     },
     info: {
-      main: '#0288d1',
-      light: '#03a9f4',
-      dark: '#01579b',
+      main: '#0284c7',
+      light: '#38bdf8',
+      dark: '#0369a1',
       contrastText: '#ffffff',
     },
     success: {
-      main: '#2e7d32',
-      light: '#4caf50',
-      dark: '#1b5e20',
+      main: '#16a34a',
+      light: '#4ade80',
+      dark: '#15803d',
       contrastText: '#ffffff',
     },
     background: {
-      default: '#f5f5f5',
+      default: '#f4f7fa',
       paper: '#ffffff',
     },
     text: {
-      primary: 'rgba(0, 0, 0, 0.87)',
-      secondary: 'rgba(0, 0, 0, 0.6)',
-      disabled: 'rgba(0, 0, 0, 0.38)',
+      primary: '#0f172a',
+      secondary: '#475569',
+      disabled: '#94a3b8',
     },
-    divider: 'rgba(0, 0, 0, 0.12)',
+    divider: '#e2e8f0',
   },
 });
 
-// Dark theme
+// Dark theme — deep slate surfaces with crisp contrast
 const darkTheme = createTheme({
   ...commonTheme,
   palette: {
     mode: 'dark',
     primary: {
-      main: '#90caf9',
-      light: '#e3f2fd',
-      dark: '#42a5f5',
-      contrastText: 'rgba(0, 0, 0, 0.87)',
+      main: '#60a5fa',
+      light: '#93c5fd',
+      dark: '#2563eb',
+      contrastText: '#0f172a',
     },
     secondary: {
-      main: '#ce93d8',
-      light: '#f3e5f5',
-      dark: '#ab47bc',
-      contrastText: 'rgba(0, 0, 0, 0.87)',
+      main: '#2dd4bf',
+      light: '#5eead4',
+      dark: '#0d9488',
+      contrastText: '#0f172a',
     },
     error: {
-      main: '#f44336',
-      light: '#e57373',
-      dark: '#d32f2f',
-      contrastText: '#ffffff',
+      main: '#f87171',
+      light: '#fca5a5',
+      dark: '#dc2626',
+      contrastText: '#0f172a',
     },
     warning: {
-      main: '#ffa726',
-      light: '#ffb74d',
-      dark: '#f57c00',
-      contrastText: 'rgba(0, 0, 0, 0.87)',
+      main: '#fbbf24',
+      light: '#fcd34d',
+      dark: '#d97706',
+      contrastText: '#0f172a',
     },
     info: {
-      main: '#29b6f6',
-      light: '#4fc3f7',
-      dark: '#0288d1',
-      contrastText: 'rgba(0, 0, 0, 0.87)',
+      main: '#38bdf8',
+      light: '#7dd3fc',
+      dark: '#0284c7',
+      contrastText: '#0f172a',
     },
     success: {
-      main: '#66bb6a',
-      light: '#81c784',
-      dark: '#388e3c',
-      contrastText: 'rgba(0, 0, 0, 0.87)',
+      main: '#4ade80',
+      light: '#86efac',
+      dark: '#16a34a',
+      contrastText: '#0f172a',
     },
     background: {
-      default: '#121212',
-      paper: '#1e1e1e',
+      default: '#0b1120',
+      paper: '#111827',
     },
     text: {
-      primary: 'rgba(255, 255, 255, 0.87)',
-      secondary: 'rgba(255, 255, 255, 0.7)',
-      disabled: 'rgba(255, 255, 255, 0.5)',
+      primary: '#f1f5f9',
+      secondary: '#94a3b8',
+      disabled: '#64748b',
     },
-    divider: 'rgba(255, 255, 255, 0.12)',
+    divider: '#1e293b',
   },
 });
 
-// Function to create app theme based on mode
 export const createAppTheme = (mode = 'light') => {
   return mode === 'dark' ? darkTheme : lightTheme;
 };

@@ -90,10 +90,10 @@ const computeFollowUpMeta = (call) => {
 
 const populateCall = (query) =>
   query
-    .populate('building', 'name address')
-    .populate('createdBy', 'name email')
-    .populate('nextAction.assignedTo', 'name email')
-    .populate('nextAction.completedBy', 'name email');
+    .populate({ path: 'building', select: 'name address', options: { strictPopulate: false } })
+    .populate({ path: 'createdBy', select: 'name email', options: { strictPopulate: false } })
+    .populate({ path: 'nextAction.assignedTo', select: 'name email', options: { strictPopulate: false } })
+    .populate({ path: 'nextAction.completedBy', select: 'name email', options: { strictPopulate: false } });
 
 const syncLinkedReminder = async (callDoc, userId) => {
   try {
@@ -321,7 +321,14 @@ exports.getCallLog = catchAsync(async (req, res, next) => {
 });
 
 // Returns all active call follow-ups whose reminder window has arrived (e.g., Feb 2/3 for Feb 4 callback)
-exports.getDueFollowUps = catchAsync(async (req, res) => {
+exports.getDueFollowUps = catchAsync(async (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      status: 'fail',
+      message: 'You are not logged in',
+    });
+  }
+
   const todayEnd = endOfUtcDay(new Date());
   const twoDaysFromNowEnd = new Date(todayEnd.getTime() + 2 * MS_PER_DAY);
 

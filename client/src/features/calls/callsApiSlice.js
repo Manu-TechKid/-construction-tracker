@@ -25,10 +25,10 @@ export const callsApiSlice = apiSlice.injectEndpoints({
       providesTags: ['CallLog'],
     }),
     getDueFollowUps: builder.query({
-      query: (params = {}) => ({
-        url: '/calls/due-followups',
-        params,
-      }),
+      query: (params) =>
+        params && Object.keys(params).length > 0
+          ? { url: '/calls/due-followups', params }
+          : '/calls/due-followups',
       providesTags: ['CallLog'],
       keepUnusedDataFor: 30,
     }),
