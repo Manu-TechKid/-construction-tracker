@@ -22,13 +22,17 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningIcon from '@mui/icons-material/Warning';
 import ErrorIcon from '@mui/icons-material/Error';
 import PhoneCallbackIcon from '@mui/icons-material/PhoneCallback';
+import CleaningServicesIcon from '@mui/icons-material/CleaningServices';
+import FlagIcon from '@mui/icons-material/Flag';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'react-toastify';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { selectCurrentUser } from '../../features/auth/authSlice';
 import { useGetDueFollowUpsQuery } from '../../features/calls/callsApiSlice';
+import { useGetPendingNoteAlertsQuery } from '../../features/notes/notesApiSlice';
+import { useGetPendingCleaningAlertsQuery } from '../../features/cleaning/cleaningJobsApiSlice';
 
-const formatCallbackDate = (dateVal) => {
+const formatUtcDate = (dateVal) => {
   if (!dateVal) return '';
   const d = new Date(dateVal);
   if (Number.isNaN(d.getTime())) return '';
@@ -39,6 +43,8 @@ const NotificationComponent = () => {
   const navigate = useNavigate();
   const currentUser = useSelector(selectCurrentUser);
   const canSeeCalls = Boolean(currentUser && !['worker', 'notes_only'].includes(currentUser.role));
+  const canSeeCleaning = Boolean(currentUser && !['notes_only'].includes(currentUser.role));
+  const canSeeNotes = Boolean(currentUser);
 
   const {
     notifications,
@@ -51,7 +57,7 @@ const NotificationComponent = () => {
     simulateNotification,
   } = useNotifications();
 
-  // Poll due/upcoming call follow-ups every 5 minutes (e.g., Feb 2/3 reminder for Feb 4 callback)
+  // 1) Call follow-up reminders
   const { data: followUpsData } = useGetDueFollowUpsQuery(undefined, {
     skip: !canSeeCalls,
     pollingInterval: 5 * 60 * 1000,
@@ -59,11 +65,27 @@ const NotificationComponent = () => {
     refetchOnReconnect: true,
   });
 
-  useEffect(() => {
-    const followUps = followUpsData?.data?.followUps || [];
-    if (!followUps.length) return;
+  // 2) Notes flagged with pending tasks / touch-ups (Red Alerts)
+  const { data: pendingNotesData } = useGetPendingNoteAlertsQuery(undefined, {
+    skip: !canSeeNotes,
+    pollingInterval: 5 * 60 * 1000,
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+  });
 
+  // 3) Cleaning records with unresolved tasks / return visits (Red Alerts)
+  const { data: pendingCleaningData } = useGetPendingCleaningAlertsQuery(undefined, {
+    skip: !canSeeCleaning,
+    pollingInterval: 5 * 60 * 1000,
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+  });
+
+  useEffect(() => {
     const todayKey = new Date().toISOString().slice(0, 10);
+
+    // Push Call follow-up reminders
+    const followUps = followUpsData?.data?.followUps || [];
     followUps.forEach((call) => {
       const meta = call.followUpMeta || {};
       const notifId = `call-followup-${call._id}-${todayKey}`;
@@ -71,7 +93,7 @@ const NotificationComponent = () => {
         ? (call.prospect?.companyName || 'Prospect')
         : (call.building?.name || 'Client');
       const contactPart = call.contactName ? ` (${call.contactName})` : '';
-      const dateLabel = formatCallbackDate(call.nextAction?.date);
+      const dateLabel = formatUtcDate(call.nextAction?.date);
       const days = meta.daysUntilCallback;
 
       let title = 'Call Follow-Up Reminder';
@@ -84,47 +106,81 @@ const NotificationComponent = () => {
         icon = 'warning';
       } else if (days === 1) {
         title = 'Call Follow-Up Tomorrow';
-        icon = 'phone';
       } else if (days > 1) {
         title = `Call Follow-Up in ${days} Days`;
-        icon = 'phone';
       }
 
       const noteSnippet = call.nextAction?.note ? ` — "${call.nextAction.note}"` : '';
-      const message = `Follow up with ${clientName}${contactPart} on ${dateLabel}${noteSnippet}`;
-
       addNotification({
         id: notifId,
         title,
-        message,
+        message: `Follow up with ${clientName}${contactPart} on ${dateLabel}${noteSnippet}`,
         icon,
         link: '/calls',
         category: 'call_followup',
       });
 
-      // Show a single toast alert per session per follow-up per day
       try {
         const toastKey = `ct_toasted_${notifId}`;
         if (!sessionStorage.getItem(toastKey)) {
           sessionStorage.setItem(toastKey, '1');
-          toast.info(`${title}: ${clientName}${contactPart}`, { autoClose: 7000 });
+          toast.info(`${title}: ${clientName}${contactPart}`, { autoClose: 6000 });
         }
-      } catch (e) {
-        // ignore storage restrictions
-      }
+      } catch (e) { /* ignore */ }
     });
   }, [followUpsData, addNotification]);
+
+  useEffect(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const notes = pendingNotesData?.data?.notes || [];
+    notes.forEach((note) => {
+      const openTasks = (note.pendingTasks || []).filter(t => t.status !== 'completed');
+      const notifId = `note-pending-${note._id}-${todayKey}`;
+      const buildingName = note.building?.name || 'Building';
+      const datePart = note.pendingFollowUpDate ? ` (Target: ${formatUtcDate(note.pendingFollowUpDate)})` : '';
+      const reasonPart = openTasks[0]?.text || note.pendingReason || note.title;
+      addNotification({
+        id: notifId,
+        title: `Pending Task Alert — ${buildingName}`,
+        message: `${note.title}${datePart}: ${reasonPart}`,
+        icon: 'flag',
+        link: '/notes',
+        category: 'note_pending',
+      });
+    });
+  }, [pendingNotesData, addNotification]);
+
+  useEffect(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const alerts = pendingCleaningData?.data?.alerts || [];
+    alerts.forEach((job) => {
+      const notifId = `cleaning-pending-${job._id}-${todayKey}`;
+      const buildingName = job.building?.name || 'Property';
+      const unitPart = job.unit ? ` / Unit ${job.unit}` : '';
+      const pendingRv = (job.returnVisits || []).find(rv => rv.status !== 'completed');
+      const pendingChecklistCount = (job.checklist || []).filter(i => i.isPending).length;
+      const detail = pendingRv
+        ? `Return visit (${pendingRv.reason.replace('_', ' ')})${pendingRv.scheduledDate ? ` scheduled ${formatUtcDate(pendingRv.scheduledDate)}` : ''}`
+        : pendingChecklistCount > 0
+          ? `${pendingChecklistCount} checklist item(s) still pending`
+          : (job.pendingItems || 'Pending items remain');
+
+      addNotification({
+        id: notifId,
+        title: `Cleaning Alert (Open): ${buildingName}${unitPart}`,
+        message: `${job.serviceNumber ? `[${job.serviceNumber}] ` : ''}${detail}`,
+        icon: 'cleaning',
+        link: '/general-cleaning',
+        category: 'cleaning_pending',
+      });
+    });
+  }, [pendingCleaningData, addNotification]);
 
   const [anchorEl, setAnchorEl] = useState(null);
   const open = Boolean(anchorEl);
 
-  const handleClick = (event) => {
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleClose = () => {
-    setAnchorEl(null);
-  };
+  const handleClick = (event) => setAnchorEl(event.currentTarget);
+  const handleClose = () => setAnchorEl(null);
 
   const handleNotificationClick = (notification) => {
     markAsRead(notification.id);
@@ -141,18 +197,14 @@ const NotificationComponent = () => {
 
   const getIcon = (icon) => {
     switch (icon) {
-      case 'info':
-        return <InfoIcon color="info" />;
-      case 'success':
-        return <CheckCircleIcon color="success" />;
-      case 'warning':
-        return <WarningIcon color="warning" />;
-      case 'error':
-        return <ErrorIcon color="error" />;
-      case 'phone':
-        return <PhoneCallbackIcon color="primary" />;
-      default:
-        return <InfoIcon color="info" />;
+      case 'info': return <InfoIcon color="info" />;
+      case 'success': return <CheckCircleIcon color="success" />;
+      case 'warning': return <WarningIcon color="warning" />;
+      case 'error': return <ErrorIcon color="error" />;
+      case 'phone': return <PhoneCallbackIcon color="primary" />;
+      case 'flag': return <FlagIcon color="error" />;
+      case 'cleaning': return <CleaningServicesIcon color="error" />;
+      default: return <InfoIcon color="info" />;
     }
   };
 
@@ -184,8 +236,8 @@ const NotificationComponent = () => {
             overflow: 'auto',
             filter: 'drop-shadow(0px 2px 8px rgba(0,0,0,0.32))',
             mt: 1.5,
-            width: 340,
-            maxHeight: 440,
+            width: 360,
+            maxHeight: 460,
           },
         }}
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
@@ -223,22 +275,20 @@ const NotificationComponent = () => {
               key={notification.id}
               onClick={() => handleNotificationClick(notification)}
               sx={{
-                backgroundColor: notification.read ? 'inherit' : 'rgba(25, 118, 210, 0.06)',
+                backgroundColor: notification.read
+                  ? 'inherit'
+                  : (notification.icon === 'flag' || notification.icon === 'cleaning' || notification.icon === 'error'
+                      ? 'rgba(211, 47, 47, 0.08)'
+                      : 'rgba(25, 118, 210, 0.06)'),
                 py: 1,
                 px: 2,
                 whiteSpace: 'normal',
                 alignItems: 'flex-start',
               }}
             >
-              <ListItemIcon sx={{ mt: 0.5 }}>
-                {getIcon(notification.icon)}
-              </ListItemIcon>
+              <ListItemIcon sx={{ mt: 0.5 }}>{getIcon(notification.icon)}</ListItemIcon>
               <ListItemText
-                primary={
-                  <Typography variant="subtitle2">
-                    {notification.title}
-                  </Typography>
-                }
+                primary={<Typography variant="subtitle2">{notification.title}</Typography>}
                 secondary={
                   <>
                     <Typography
@@ -261,11 +311,7 @@ const NotificationComponent = () => {
                   </>
                 }
               />
-              <IconButton
-                size="small"
-                onClick={(e) => handleRemove(notification.id, e)}
-                sx={{ ml: 0.5 }}
-              >
+              <IconButton size="small" onClick={(e) => handleRemove(notification.id, e)} sx={{ ml: 0.5 }}>
                 <DeleteSweepIcon fontSize="small" />
               </IconButton>
             </MenuItem>
@@ -274,25 +320,23 @@ const NotificationComponent = () => {
 
         <Divider />
 
-        <Box sx={{ p: 1, display: 'flex', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <Button size="small" onClick={() => simulateNotification('info')} sx={{ mx: 0.5 }}>
-            Test Info
-          </Button>
-          <Button size="small" onClick={() => simulateNotification('warning')} sx={{ mx: 0.5 }}>
-            Test Warning
-          </Button>
+        <Box sx={{ p: 1, display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 0.5 }}>
           {canSeeCalls && (
-            <Button
-              size="small"
-              onClick={() => {
-                handleClose();
-                navigate('/calls');
-              }}
-              sx={{ mx: 0.5 }}
-            >
-              View Calls
+            <Button size="small" onClick={() => { handleClose(); navigate('/calls'); }}>
+              Calls
             </Button>
           )}
+          {canSeeCleaning && (
+            <Button size="small" onClick={() => { handleClose(); navigate('/general-cleaning'); }}>
+              Cleaning
+            </Button>
+          )}
+          <Button size="small" onClick={() => { handleClose(); navigate('/notes'); }}>
+            Notes
+          </Button>
+          <Button size="small" onClick={() => simulateNotification('warning')}>
+            Test
+          </Button>
         </Box>
       </Menu>
     </>

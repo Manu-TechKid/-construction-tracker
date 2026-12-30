@@ -97,6 +97,51 @@ router.post('/note-photo', noteUpload.single('photo'), catchAsync(async (req, re
   });
 }));
 
+const cleaningStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadPath = path.join(__dirname, '../public/uploads/photos');
+    if (!fs.existsSync(uploadPath)) {
+      fs.mkdirSync(uploadPath, { recursive: true });
+    }
+    cb(null, uploadPath);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname);
+    cb(null, `cleaning-${uniqueSuffix}${ext}`);
+  }
+});
+
+const cleaningUpload = multer({
+  storage: cleaningStorage,
+  fileFilter,
+  limits: {
+    fileSize: 8 * 1024 * 1024
+  }
+});
+
+router.post('/cleaning-photo', cleaningUpload.single('photo'), catchAsync(async (req, res, next) => {
+  if (!req.file) {
+    return next(new AppError('No photo file provided', 400));
+  }
+
+  const photo = {
+    url: `/uploads/photos/${req.file.filename}`,
+    filename: req.file.filename,
+    type: ['before', 'after', 'pending', 'closure'].includes(req.body.type) ? req.body.type : 'before',
+    caption: req.body.caption || '',
+    uploadedBy: req.user._id,
+    uploadedAt: new Date()
+  };
+
+  res.status(201).json({
+    status: 'success',
+    data: {
+      photo
+    }
+  });
+}));
+
 // Upload photo to work order
 router.post('/photo', upload.single('photo'), catchAsync(async (req, res, next) => {
   if (!req.file) {

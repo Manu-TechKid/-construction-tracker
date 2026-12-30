@@ -1,5 +1,43 @@
 const mongoose = require('mongoose');
 
+const pendingTaskSchema = new mongoose.Schema({
+  text: {
+    type: String,
+    required: true,
+    trim: true,
+  },
+  reason: {
+    type: String,
+    enum: ['painting', 'touch_up', 'reclean', 'missing_task', 'manager_request', 'other'],
+    default: 'touch_up',
+  },
+  scheduledDate: {
+    type: Date,
+  },
+  assignedTo: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'completed'],
+    default: 'pending',
+  },
+  completedAt: Date,
+  completedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now,
+  },
+});
+
 const noteSchema = new mongoose.Schema({
   title: {
     type: String,
@@ -25,7 +63,7 @@ const noteSchema = new mongoose.Schema({
     trim: true,
     default: 'general'
     // Removed enum to allow free-text input
-    // Common values: 'general', 'building visit', 'estimate', 'inspection', 'meeting', 'building service'
+    // Common values: 'general', 'building visit', 'estimate', 'inspection', 'meeting', 'building service', 'cleaning'
   },
   priority: {
     type: String,
@@ -38,6 +76,20 @@ const noteSchema = new mongoose.Schema({
     trim: true
     // Accepts hex color codes (e.g., #FF5733) or predefined colors
   },
+  // Pending task / Red alert highlighting (Danilo's requirement)
+  hasPendingTask: {
+    type: Boolean,
+    default: false
+  },
+  pendingReason: {
+    type: String,
+    enum: ['', 'painting', 'touch_up', 'reclean', 'missing_task', 'manager_request', 'other'],
+    default: ''
+  },
+  pendingFollowUpDate: {
+    type: Date
+  },
+  pendingTasks: [pendingTaskSchema],
   estimateStatus: {
     type: String,
     enum: ['pending', 'accepted', 'rejected', 'not_applicable'],
@@ -126,11 +178,12 @@ noteSchema.index({
 noteSchema.index({ building: 1, status: 1 });
 noteSchema.index({ createdBy: 1 });
 noteSchema.index({ priority: 1, status: 1 });
+noteSchema.index({ hasPendingTask: 1, deleted: 1 });
 noteSchema.index({ weekStart: 1, weekEnd: 1 });
 noteSchema.index({ visitDate: 1 });
 noteSchema.index({ processedToWorkOrder: 1 });
 
-// Pre-save hook to calculate week start and end dates
+// Pre-save hook to calculate week start/end dates and sync pending alert flag
 noteSchema.pre('save', function(next) {
   if (this.visitDate) {
     const visitDate = new Date(this.visitDate);
@@ -149,6 +202,25 @@ noteSchema.pre('save', function(next) {
     this.weekStart = weekStart;
     this.weekEnd = weekEnd;
   }
+
+  // Keep hasPendingTask synced with open pendingTasks items
+  if (Array.isArray(this.pendingTasks) && this.pendingTasks.length > 0) {
+    const openTasks = this.pendingTasks.filter(t => t.status !== 'completed');
+    this.hasPendingTask = openTasks.length > 0;
+    if (openTasks.length > 0) {
+      this.pendingReason = openTasks[0].reason || this.pendingReason || 'touch_up';
+      const earliestDate = openTasks
+        .map(t => (t.scheduledDate ? new Date(t.scheduledDate) : null))
+        .filter(d => d && !Number.isNaN(d.getTime()))
+        .sort((a, b) => a - b)[0];
+      if (earliestDate) this.pendingFollowUpDate = earliestDate;
+    } else if (this.status === 'pending') {
+      this.status = 'active';
+      this.pendingReason = '';
+      this.pendingFollowUpDate = undefined;
+    }
+  }
+
   next();
 });
 

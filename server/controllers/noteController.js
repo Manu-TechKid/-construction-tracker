@@ -294,3 +294,124 @@ exports.searchBuildings = catchAsync(async (req, res, next) => {
     }
   });
 });
+
+// Get all notes flagged with outstanding pending tasks (for red alert badges & notification bell)
+exports.getPendingNoteAlerts = catchAsync(async (req, res, next) => {
+  const filter = {
+    deleted: { $ne: true },
+    $or: [
+      { hasPendingTask: true },
+      { 'pendingTasks.status': 'pending' },
+    ],
+  };
+
+  if (req.user?.role === 'notes_only') {
+    const assignedBuildings = (req.user.assignedBuildings && req.user.assignedBuildings.length)
+      ? req.user.assignedBuildings
+      : (req.user.assignedBuilding ? [req.user.assignedBuilding] : []);
+
+    if (!assignedBuildings.length) {
+      return next(new AppError('Assigned building is required for this account.', 403));
+    }
+
+    filter.building = { $in: assignedBuildings };
+  }
+
+  const notes = await Note.find(filter)
+    .populate('building', 'name address')
+    .populate('createdBy', 'name email')
+    .populate('pendingTasks.assignedTo', 'name email')
+    .sort({ pendingFollowUpDate: 1, updatedAt: -1 })
+    .limit(50);
+
+  res.status(200).json({
+    status: 'success',
+    results: notes.length,
+    data: { notes },
+  });
+});
+
+// Add, toggle, or resolve pending tasks on a note (triggers/clears red highlight)
+exports.updateNotePendingTask = catchAsync(async (req, res, next) => {
+  const note = await Note.findOne({ _id: req.params.id, deleted: { $ne: true } });
+  if (!note) {
+    return next(new AppError('No note found with that ID', 404));
+  }
+
+  if (req.user?.role === 'notes_only') {
+    const assignedBuildings = (req.user.assignedBuildings && req.user.assignedBuildings.length)
+      ? req.user.assignedBuildings
+      : (req.user.assignedBuilding ? [req.user.assignedBuilding] : []);
+    const canAccess = assignedBuildings.some((b) => String(b) === String(note.building));
+    if (!canAccess) {
+      return next(new AppError('You can only update notes for your assigned building.', 403));
+    }
+  }
+
+  const { action, taskId, text, reason, scheduledDate, assignedTo } = req.body;
+
+  if (!Array.isArray(note.pendingTasks)) {
+    note.pendingTasks = [];
+  }
+
+  if (action === 'add') {
+    if (!text || !String(text).trim()) {
+      return next(new AppError('Task description is required', 400));
+    }
+    note.pendingTasks.push({
+      text: String(text).trim(),
+      reason: reason || 'touch_up',
+      scheduledDate: scheduledDate ? new Date(scheduledDate) : undefined,
+      assignedTo: assignedTo || undefined,
+      status: 'pending',
+      createdBy: req.user._id,
+    });
+    note.hasPendingTask = true;
+    note.pendingReason = reason || 'touch_up';
+    if (scheduledDate) note.pendingFollowUpDate = new Date(scheduledDate);
+    if (note.status !== 'processed') note.status = 'pending';
+  } else if (action === 'resolve_task' && taskId) {
+    const task = note.pendingTasks.id(taskId);
+    if (!task) return next(new AppError('Pending task not found', 404));
+    task.status = 'completed';
+    task.completedAt = new Date();
+    task.completedBy = req.user._id;
+  } else if (action === 'reopen_task' && taskId) {
+    const task = note.pendingTasks.id(taskId);
+    if (!task) return next(new AppError('Pending task not found', 404));
+    task.status = 'pending';
+    task.completedAt = undefined;
+    task.completedBy = undefined;
+    note.hasPendingTask = true;
+    if (note.status !== 'processed') note.status = 'pending';
+  } else if (action === 'resolve_all') {
+    note.pendingTasks.forEach((task) => {
+      if (task.status !== 'completed') {
+        task.status = 'completed';
+        task.completedAt = new Date();
+        task.completedBy = req.user._id;
+      }
+    });
+    note.hasPendingTask = false;
+    note.pendingReason = '';
+    note.pendingFollowUpDate = undefined;
+    if (note.status === 'pending') note.status = 'active';
+  } else {
+    return next(new AppError('Invalid pending task action', 400));
+  }
+
+  note.updatedBy = req.user._id;
+  await note.save();
+
+  const populated = await Note.findById(note._id)
+    .populate('building', 'name address')
+    .populate('createdBy', 'name email')
+    .populate('updatedBy', 'name email')
+    .populate('pendingTasks.assignedTo', 'name email');
+
+  res.status(200).json({
+    status: 'success',
+    data: { note: populated },
+  });
+});
+

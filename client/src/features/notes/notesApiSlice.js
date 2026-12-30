@@ -7,7 +7,7 @@ export const notesApiSlice = apiSlice.injectEndpoints({
         url: '/notes',
         params,
       }),
-      providesTags: (result = {}, error, arg) => {
+      providesTags: (result = {}) => {
         if (result?.data?.notes) {
           return [
             'Note',
@@ -20,6 +20,11 @@ export const notesApiSlice = apiSlice.injectEndpoints({
     getNote: builder.query({
       query: (id) => `/notes/${id}`,
       providesTags: (result, error, id) => [{ type: 'Note', id }],
+    }),
+    getPendingNoteAlerts: builder.query({
+      query: () => '/notes/pending-alerts',
+      providesTags: ['Note'],
+      keepUnusedDataFor: 30,
     }),
     getBuildingNotes: builder.query({
       query: ({ buildingId, status, type }) => ({
@@ -56,6 +61,17 @@ export const notesApiSlice = apiSlice.injectEndpoints({
         'Note',
       ],
     }),
+    updateNotePendingTask: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: `/notes/${id}/pending-task`,
+        method: 'PATCH',
+        body,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'Note', id },
+        'Note',
+      ],
+    }),
     deleteNote: builder.mutation({
       query: (id) => ({
         url: `/notes/${id}`,
@@ -69,9 +85,11 @@ export const notesApiSlice = apiSlice.injectEndpoints({
 export const {
   useGetNotesQuery,
   useGetNoteQuery,
+  useGetPendingNoteAlertsQuery,
   useGetBuildingNotesQuery,
   useSearchBuildingsQuery,
   useCreateNoteMutation,
   useUpdateNoteMutation,
+  useUpdateNotePendingTaskMutation,
   useDeleteNoteMutation,
 } = notesApiSlice;

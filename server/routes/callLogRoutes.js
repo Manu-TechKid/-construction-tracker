@@ -4,8 +4,17 @@ const callLogController = require('../controllers/callLogController');
 
 const router = express.Router();
 
-// All routes protected
+// All routes protected — strictly enforce authenticated req.user
 router.use(authController.protect);
+router.use((req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({
+      status: 'fail',
+      message: 'You are not logged in',
+    });
+  }
+  next();
+});
 
 router
   .route('/')

@@ -21,6 +21,9 @@ import {
   CircularProgress,
   Alert,
   Autocomplete,
+  Radio,
+  RadioGroup,
+  FormControlLabel,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -33,6 +36,7 @@ import {
   CheckCircle as CheckCircleIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
+  Flag as FlagIcon,
 } from '@mui/icons-material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -40,11 +44,13 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { format, startOfWeek, endOfWeek, isWithinInterval, isSameDay, addWeeks, subWeeks } from 'date-fns';
 import { useBuildingContext } from '../../contexts/BuildingContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { useAuth } from '../../hooks/useAuth';
 import { 
   useGetNotesQuery,
   useCreateNoteMutation,
   useUpdateNoteMutation,
+  useUpdateNotePendingTaskMutation,
   useDeleteNoteMutation
 } from '../../features/notes/notesApiSlice';
 import { toast } from 'react-toastify';
@@ -72,8 +78,17 @@ const normalizeAttachmentUrl = (attachmentUrlOrFilename) => {
 
 const NotesSheet = () => {
   const { selectedBuilding, buildings } = useBuildingContext();
+  const { addNotification } = useNotifications();
   const { hasPermission } = useAuth();
   const { user } = useAuth();
+  const [updateNotePendingTask, { isLoading: isUpdatingPending }] = useUpdateNotePendingTaskMutation();
+  const [onlyPendingAlerts, setOnlyPendingAlerts] = useState(false);
+  const [pendingDialogNote, setPendingDialogNote] = useState(null);
+  const [pendingTaskForm, setPendingTaskForm] = useState({
+    reason: 'touch_up',
+    text: '',
+    scheduledDate: null,
+  });
   const [notes, setNotes] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
@@ -237,10 +252,91 @@ const NotesSheet = () => {
     return `${format(currentWeekRange.start, 'MMM dd')} - ${format(currentWeekRange.end, 'MMM dd, yyyy')}`;
   }, [currentWeekRange]);
 
+  const isNoteRedAlert = (note) =>
+    Boolean(
+      note?.hasPendingTask ||
+      (Array.isArray(note?.pendingTasks) && note.pendingTasks.some(t => t.status !== 'completed'))
+    );
+
+  const pendingAlertCount = useMemo(
+    () => (notes || []).filter(isNoteRedAlert).length,
+    [notes]
+  );
+
+  const handleOpenPendingDialog = (note) => {
+    setPendingDialogNote(note);
+    setPendingTaskForm({
+      reason: 'touch_up',
+      text: '',
+      scheduledDate: null,
+    });
+  };
+
+  const handleSubmitPendingTask = async () => {
+    if (!pendingDialogNote) return;
+    if (!pendingTaskForm.text.trim()) {
+      toast.warning('Please describe the pending task or touch-up needed');
+      return;
+    }
+    try {
+      await updateNotePendingTask({
+        id: pendingDialogNote._id,
+        action: 'add',
+        reason: pendingTaskForm.reason,
+        text: pendingTaskForm.text.trim(),
+        scheduledDate: pendingTaskForm.scheduledDate
+          ? new Date(pendingTaskForm.scheduledDate).toISOString()
+          : undefined,
+      }).unwrap();
+
+      const bName = pendingDialogNote.building?.name || 'Building';
+      addNotification({
+        id: `note-pending-${pendingDialogNote._id}-${Date.now()}`,
+        title: `Pending Task Alert — ${bName}`,
+        message: `${pendingDialogNote.title}: ${pendingTaskForm.text.trim()}`,
+        icon: 'flag',
+        link: '/notes',
+      });
+      toast.warning('Note flagged in RED with pending task alert!');
+      setPendingDialogNote(null);
+    } catch (err) {
+      toast.error(err?.data?.message || 'Failed to flag pending task');
+    }
+  };
+
+  const handleResolvePendingTask = async (noteId, taskId) => {
+    try {
+      await updateNotePendingTask({
+        id: noteId,
+        action: 'resolve_task',
+        taskId,
+      }).unwrap();
+      toast.success('Pending task resolved');
+    } catch (err) {
+      toast.error(err?.data?.message || 'Failed to resolve task');
+    }
+  };
+
+  const handleResolveAllPending = async (noteId) => {
+    try {
+      await updateNotePendingTask({
+        id: noteId,
+        action: 'resolve_all',
+      }).unwrap();
+      toast.success('All pending tasks cleared — note returned to normal color');
+    } catch (err) {
+      toast.error(err?.data?.message || 'Failed to clear pending tasks');
+    }
+  };
+
   const filteredNotes = useMemo(() => {
     const hideProcessed = !showProcessed && !filterBuilding && !selectedBuilding;
 
     return (notes || []).filter((note) => {
+      if (onlyPendingAlerts) {
+        return isNoteRedAlert(note);
+      }
+
       const buildingId = typeof note.building === 'object' ? note.building?._id : note.building;
 
       if (filterBuilding && buildingId !== filterBuilding) {
@@ -262,7 +358,7 @@ const NotesSheet = () => {
 
       return true;
     });
-  }, [notes, filterBuilding, currentWeekRange, filterDay, showProcessed, selectedBuilding]);
+  }, [notes, filterBuilding, currentWeekRange, filterDay, showProcessed, selectedBuilding, onlyPendingAlerts]);
 
   const buildingOptions = useMemo(() => {
     if (buildings.length) {
@@ -640,6 +736,25 @@ const NotesSheet = () => {
           </Card>
         ) : (
           <>
+            {pendingAlertCount > 0 && (
+              <Alert
+                severity="error"
+                icon={<FlagIcon />}
+                sx={{ mb: 3 }}
+                action={
+                  <Button
+                    color="inherit"
+                    size="small"
+                    variant="outlined"
+                    onClick={() => setOnlyPendingAlerts(prev => !prev)}
+                  >
+                    {onlyPendingAlerts ? 'Show All Notes' : `View ${pendingAlertCount} Red Alert${pendingAlertCount === 1 ? '' : 's'}`}
+                  </Button>
+                }
+              >
+                <strong>{pendingAlertCount} note{pendingAlertCount === 1 ? '' : 's'}</strong> highlighted in <strong>RED</strong> with outstanding tasks or touch-ups still pending.
+              </Alert>
+            )}
             {groupedNotes.map((group) => (
               <Box key={group.buildingId} sx={{ mb: 4 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
@@ -656,22 +771,36 @@ const NotesSheet = () => {
                     const scheduledDate = note.visitDate ? new Date(note.visitDate) : null;
                     const createdDate = note.createdAt ? new Date(note.createdAt) : null;
                     const noteColor = note.color || 'default';
-                    const colorConfig = colors.find(c => c.value === noteColor) || colors[0];
+                    const isHexColor = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(noteColor);
+                    const presetColor = colors.find(c => c.value === noteColor);
+                    const resolvedBorderColor = isHexColor ? noteColor : (presetColor?.color || colors[0].color);
+                    const hasRedAlert = isNoteRedAlert(note);
+                    const openPendingTasks = (note.pendingTasks || []).filter(t => t.status !== 'completed');
+                    const cardAccentColor = hasRedAlert ? '#d32f2f' : resolvedBorderColor;
                     const attachments = Array.isArray(note.attachments) ? note.attachments : [];
                     const firstAttachmentUrl = normalizeAttachmentUrl(attachments?.[0]?.url);
 
                     return (
                       <Grid item xs={12} md={6} lg={4} key={note._id || note.id}>
-                        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderLeft: `4px solid ${colorConfig.color}` }}>
+                        <Card
+                          sx={{
+                            height: '100%',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            borderLeft: `${hasRedAlert ? 6 : 4}px solid ${cardAccentColor}`,
+                            border: hasRedAlert ? '2px solid #d32f2f' : undefined,
+                            bgcolor: hasRedAlert ? 'rgba(211, 47, 47, 0.06)' : undefined,
+                          }}
+                        >
                           <CardContent sx={{ flexGrow: 1 }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-                              <Typography variant="h6" gutterBottom noWrap sx={{ flexGrow: 1 }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1, gap: 1 }}>
+                              <Typography variant="h6" gutterBottom noWrap sx={{ flexGrow: 1, color: hasRedAlert ? '#b71c1c' : undefined }}>
                                 {note.title}
                               </Typography>
                               <Chip
-                                icon={note.processedToWorkOrder || note.status === 'processed' ? <CheckCircleIcon /> : undefined}
-                                label={note.processedToWorkOrder || note.status === 'processed' ? 'Processed' : 'Pending'}
-                                color={note.processedToWorkOrder || note.status === 'processed' ? 'success' : 'error'}
+                                icon={hasRedAlert ? <FlagIcon /> : (note.processedToWorkOrder || note.status === 'processed' ? <CheckCircleIcon /> : undefined)}
+                                label={hasRedAlert ? 'PENDING TASK' : (note.processedToWorkOrder || note.status === 'processed' ? 'Processed' : 'Active')}
+                                color={hasRedAlert ? 'error' : (note.processedToWorkOrder || note.status === 'processed' ? 'success' : 'default')}
                                 size="small"
                               />
                             </Box>
@@ -695,6 +824,68 @@ const NotesSheet = () => {
                             <Typography variant="body2" sx={{ mb: 2 }}>
                               {note.content}
                             </Typography>
+
+                            {/* Outstanding Pending Tasks / Touch-Up Box (RED ALERT) */}
+                            {hasRedAlert && (
+                              <Box
+                                sx={{
+                                  p: 1.25,
+                                  mb: 2,
+                                  borderRadius: 1,
+                                  bgcolor: 'rgba(211, 47, 47, 0.1)',
+                                  border: '1px solid #ef9a9a',
+                                }}
+                              >
+                                <Typography variant="caption" fontWeight="bold" color="error.dark" display="block" sx={{ mb: 0.5 }}>
+                                  OUTSTANDING / PENDING ITEMS:
+                                </Typography>
+                                {openPendingTasks.length > 0 ? openPendingTasks.map((task) => (
+                                  <Box key={task._id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                                    <Typography variant="caption" color="error.dark">
+                                      • <strong>{String(task.reason || '').replace('_', ' ')}:</strong> {task.text}
+                                      {task.scheduledDate ? ` (Date: ${format(new Date(task.scheduledDate), 'MMM dd, yyyy')})` : ''}
+                                    </Typography>
+                                    <Button
+                                      size="small"
+                                      color="success"
+                                      sx={{ minWidth: 0, py: 0, px: 0.75, fontSize: 11 }}
+                                      onClick={() => handleResolvePendingTask(note._id, task._id)}
+                                      disabled={isUpdatingPending}
+                                    >
+                                      Done
+                                    </Button>
+                                  </Box>
+                                )) : (
+                                  <Typography variant="caption" color="error.dark">
+                                    • {note.pendingReason ? note.pendingReason.replace('_', ' ') : 'Pending follow-up required'}
+                                  </Typography>
+                                )}
+                              </Box>
+                            )}
+
+                            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1.5 }}>
+                              <Button
+                                size="small"
+                                color="error"
+                                variant={hasRedAlert ? 'contained' : 'outlined'}
+                                startIcon={<FlagIcon />}
+                                onClick={() => handleOpenPendingDialog(note)}
+                              >
+                                {hasRedAlert ? 'Add Pending / Touch-Up' : 'Flag Pending / Touch-Up'}
+                              </Button>
+                              {hasRedAlert && (
+                                <Button
+                                  size="small"
+                                  color="success"
+                                  variant="outlined"
+                                  startIcon={<CheckCircleIcon />}
+                                  onClick={() => handleResolveAllPending(note._id)}
+                                  disabled={isUpdatingPending}
+                                >
+                                  Resolve All
+                                </Button>
+                              )}
+                            </Box>
 
                             {firstAttachmentUrl && (
                               <Box sx={{ mb: 2 }}>
@@ -1067,6 +1258,61 @@ const NotesSheet = () => {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setPhotoPreviewOpen(false)}>Close</Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Flag Pending Task / Touch-Up Dialog (Turns Note RED + Alerts Bell) */}
+        <Dialog open={Boolean(pendingDialogNote)} onClose={() => setPendingDialogNote(null)} maxWidth="sm" fullWidth>
+          <DialogTitle sx={{ color: 'error.main' }}>
+            Flag Pending Task / Touch-Up (Red Alert)
+          </DialogTitle>
+          <DialogContent dividers>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Note: <strong>{pendingDialogNote?.title}</strong> — flagging a pending task highlights this note in <strong>RED</strong> and sends an alert to supervisors.
+            </Typography>
+            <FormControl component="fieldset" sx={{ mb: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Reason</Typography>
+              <RadioGroup
+                row
+                value={pendingTaskForm.reason}
+                onChange={(e) => setPendingTaskForm(prev => ({ ...prev, reason: e.target.value }))}
+              >
+                <FormControlLabel value="touch_up" control={<Radio size="small" color="error" />} label="Touch-Up" />
+                <FormControlLabel value="painting" control={<Radio size="small" color="error" />} label="Re-clean (Painting)" />
+                <FormControlLabel value="reclean" control={<Radio size="small" color="error" />} label="General Re-clean" />
+                <FormControlLabel value="missing_task" control={<Radio size="small" color="error" />} label="Incomplete Task" />
+                <FormControlLabel value="manager_request" control={<Radio size="small" color="error" />} label="Manager Request" />
+                <FormControlLabel value="other" control={<Radio size="small" color="error" />} label="Other" />
+              </RadioGroup>
+            </FormControl>
+            <TextField
+              fullWidth
+              label="What still needs to be done?"
+              placeholder="e.g., Manager requested touch-up on bedroom & hallway after painting"
+              value={pendingTaskForm.text}
+              onChange={(e) => setPendingTaskForm(prev => ({ ...prev, text: e.target.value }))}
+              multiline
+              minRows={3}
+              sx={{ mb: 2 }}
+            />
+            <DatePicker
+              label="Target Return / Touch-Up Date (optional)"
+              value={pendingTaskForm.scheduledDate}
+              onChange={(d) => setPendingTaskForm(prev => ({ ...prev, scheduledDate: d }))}
+              slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setPendingDialogNote(null)}>Cancel</Button>
+            <Button
+              variant="contained"
+              color="error"
+              startIcon={<FlagIcon />}
+              onClick={handleSubmitPendingTask}
+              disabled={isUpdatingPending}
+            >
+              {isUpdatingPending ? 'Saving...' : 'Mark Pending (RED Alert)'}
+            </Button>
           </DialogActions>
         </Dialog>
       </Box>

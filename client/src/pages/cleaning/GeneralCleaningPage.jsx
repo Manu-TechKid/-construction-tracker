@@ -1,105 +1,62 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Autocomplete,
+  Alert,
   Box,
   Button,
   Card,
   CardContent,
+  Chip,
   FormControl,
   Grid,
   InputLabel,
   MenuItem,
   Paper,
   Select,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { Flag as FlagIcon } from '@mui/icons-material';
 import BuildingSelector from '../../components/common/BuildingSelector';
 import CleaningJobsList from '../../components/cleaning/CleaningJobsList';
 import CreateCleaningJobForm from '../../components/cleaning/CreateCleaningJobForm';
+import CleaningHistoryTab from '../../components/cleaning/CleaningHistoryTab';
+import CleaningReportsTab from '../../components/cleaning/CleaningReportsTab';
 import { useBuildingContext } from '../../contexts/BuildingContext';
-import {
-  useGetCleaningJobsQuery,
-  useGetCleaningJobSubcategoriesQuery,
-} from '../../features/cleaning/cleaningJobsApiSlice';
-import { useGetUsersQuery } from '../../features/users/usersApiSlice';
+import { useGetCleaningJobsQuery } from '../../features/cleaning/cleaningJobsApiSlice';
+import { CLEANING_TYPE_OPTIONS, money } from '../../components/cleaning/cleaningConstants';
 
 const GeneralCleaningPage = () => {
   const { selectedBuilding } = useBuildingContext();
-  const { data: subcategoriesData } = useGetCleaningJobSubcategoriesQuery();
-  const { data: usersData } = useGetUsersQuery();
-  const colorStorageKey = 'cleaningColorSettings';
-
-  const defaultColorSettings = useMemo(() => ({
-    status: {
-      pending: '#f59e0b',
-      in_progress: '#3b82f6',
-      completed: '#22c55e',
-      cancelled: '#9ca3af',
-    },
-    payment: {
-      pending: '#f59e0b',
-      paid: '#22c55e',
-    },
-  }), []);
-
-  const [colorSettings, setColorSettings] = useState(defaultColorSettings);
+  const [activeTab, setActiveTab] = useState(0);
   const [filters, setFilters] = useState({
     buildingId: '',
+    unit: '',
     startDate: null,
     endDate: null,
     paymentStatus: '',
     status: '',
+    cleaningType: '',
     serviceFrequency: '',
     billingType: '',
-    scheduledBy: '',
     hasPendingItems: '',
-    subcategory: '',
     observations: '',
   });
 
   const { data: summaryData } = useGetCleaningJobsQuery(filters);
-  const summaryJobs = summaryData?.data?.cleaningJobs || [];
 
-  const stats = useMemo(() => ({
-    total: summaryJobs.length,
-    recurring: summaryJobs.filter(j => j.serviceFrequency === 'recurring').length,
-    rooms: summaryJobs.reduce((sum, j) => sum + (Number(j.roomsCleaned) || 0), 0),
-    pendingItems: summaryJobs.filter(j => j.pendingItems && String(j.pendingItems).trim()).length,
-  }), [summaryJobs]);
-
-  const subcategoryOptions = subcategoriesData?.data?.subcategories || [];
-  const allUsers = usersData?.data?.users || usersData?.users || [];
-
-  const [weekAnchorDate, setWeekAnchorDate] = useState(() => new Date());
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(colorStorageKey);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return;
-      setColorSettings({
-        status: { ...defaultColorSettings.status, ...(parsed.status || {}) },
-        payment: { ...defaultColorSettings.payment, ...(parsed.payment || {}) },
-      });
-    } catch (e) {
-      // ignore
-    }
-  }, [defaultColorSettings]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(colorStorageKey, JSON.stringify(colorSettings));
-    } catch (e) {
-      // ignore
-    }
-  }, [colorSettings]);
+  const stats = useMemo(() => {
+    const jobs = summaryData?.data?.cleaningJobs || [];
+    return {
+      total: jobs.length,
+      openPending: jobs.filter(j => j.hasPendingAlert).length,
+      rooms: jobs.reduce((sum, j) => sum + (Number(j.roomsCleaned) || 0), 0),
+      totalBilled: jobs.reduce((sum, j) => sum + (Number(j.clientBilling?.billedAmount ?? j.price) || 0), 0),
+      totalProfit: jobs.reduce((sum, j) => sum + (Number(j.clientBilling?.estimatedProfit) || 0), 0),
+    };
+  }, [summaryData]);
 
   useEffect(() => {
     if (!filters.buildingId && selectedBuilding?._id) {
@@ -107,374 +64,184 @@ const GeneralCleaningPage = () => {
     }
   }, [selectedBuilding, filters.buildingId]);
 
-  const toDate = (value) => {
-    if (!value) return null;
-    if (value instanceof Date) return value;
-    if (typeof value === 'object' && value?.$d instanceof Date) return value.$d;
-    if (typeof value === 'object' && typeof value.toDate === 'function') return value.toDate();
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d;
-  };
-
-  const startOfWeek = (date) => {
-    const d = new Date(date);
-    d.setHours(0, 0, 0, 0);
-    const day = d.getDay();
-    const diff = (day === 0 ? -6 : 1) - day;
-    d.setDate(d.getDate() + diff);
-    return d;
-  };
-
-  const endOfWeek = (date) => {
-    const start = startOfWeek(date);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6);
-    end.setHours(23, 59, 59, 999);
-    return end;
-  };
-
-  const applyWeek = (anchor) => {
-    const anchorDate = toDate(anchor) || new Date();
-    setWeekAnchorDate(anchorDate);
-    setFilters(prev => ({
-      ...prev,
-      startDate: startOfWeek(anchorDate),
-      endDate: endOfWeek(anchorDate),
-    }));
-  };
-
-  const weekRangeLabel = (() => {
-    const start = toDate(filters.startDate);
-    const end = toDate(filters.endDate);
-    if (!start || !end) return '';
-    const s = start.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' });
-    const e = end.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' });
-    return `${s} - ${e}`;
-  })();
-
-  const handleFilterChange = (filterName, value) => {
-    setFilters(prev => ({ ...prev, [filterName]: value }));
-  };
-
-  const handleResetFilters = () => {
+  const handleFilterChange = (name, value) => setFilters(prev => ({ ...prev, [name]: value }));
+  const handleResetFilters = () =>
     setFilters({
       buildingId: '',
+      unit: '',
       startDate: null,
       endDate: null,
       paymentStatus: '',
       status: '',
+      cleaningType: '',
       serviceFrequency: '',
       billingType: '',
-      scheduledBy: '',
       hasPendingItems: '',
-      subcategory: '',
       observations: '',
     });
-    setWeekAnchorDate(new Date());
-  };
+
+  const pendingFilters = useMemo(() => ({ ...filters, hasPendingItems: 'true' }), [filters]);
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ p: { xs: 1.5, sm: 3 } }}>
       <Typography variant="h4" component="h1" gutterBottom>
-        General Cleaning Management
+        DSJ Cleaning Control & Tracking
       </Typography>
 
-      {/* Summary KPI Cards */}
-      <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={6} md={3}>
-          <Card variant="outlined">
-            <CardContent sx={{ py: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">Total Records</Typography>
-              <Typography variant="h4">{stats.total}</Typography>
-            </CardContent>
-          </Card>
+      {/* Top KPI Cards */}
+      <Grid container spacing={2} sx={{ mb: 2 }}>
+        <Grid item xs={6} md={2.4}>
+          <Card variant="outlined"><CardContent sx={{ py: 1.5 }}>
+            <Typography variant="caption" color="text.secondary">Total Services</Typography>
+            <Typography variant="h4">{stats.total}</Typography>
+          </CardContent></Card>
         </Grid>
-        <Grid item xs={6} md={3}>
-          <Card variant="outlined">
-            <CardContent sx={{ py: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">Recurring Services</Typography>
-              <Typography variant="h4" color="info.main">{stats.recurring}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={6} md={3}>
-          <Card variant="outlined">
-            <CardContent sx={{ py: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">Total Rooms Cleaned</Typography>
-              <Typography variant="h4" color="success.main">{stats.rooms}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid item xs={6} md={2.4}>
           <Card
             variant="outlined"
-            sx={{ cursor: 'pointer', borderColor: stats.pendingItems > 0 ? 'warning.main' : undefined }}
-            onClick={() => handleFilterChange('hasPendingItems', filters.hasPendingItems === 'true' ? '' : 'true')}
+            sx={{ cursor: 'pointer', borderColor: stats.openPending > 0 ? 'error.main' : undefined, bgcolor: stats.openPending > 0 ? 'rgba(211,47,47,0.06)' : undefined }}
+            onClick={() => setActiveTab(1)}
           >
             <CardContent sx={{ py: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">With Pending Items</Typography>
-              <Typography variant="h4" color={stats.pendingItems > 0 ? 'warning.main' : 'text.primary'}>
-                {stats.pendingItems}
+              <Typography variant="caption" color={stats.openPending > 0 ? 'error.main' : 'text.secondary'}>
+                Open / Pending (RED)
+              </Typography>
+              <Typography variant="h4" color={stats.openPending > 0 ? 'error.main' : 'text.primary'}>
+                {stats.openPending}
               </Typography>
             </CardContent>
           </Card>
         </Grid>
+        <Grid item xs={6} md={2.4}>
+          <Card variant="outlined"><CardContent sx={{ py: 1.5 }}>
+            <Typography variant="caption" color="text.secondary">Rooms Cleaned</Typography>
+            <Typography variant="h4" color="info.main">{stats.rooms}</Typography>
+          </CardContent></Card>
+        </Grid>
+        <Grid item xs={6} md={2.4}>
+          <Card variant="outlined"><CardContent sx={{ py: 1.5 }}>
+            <Typography variant="caption" color="text.secondary">Total Billed</Typography>
+            <Typography variant="h5" color="primary.main">{money(stats.totalBilled)}</Typography>
+          </CardContent></Card>
+        </Grid>
+        <Grid item xs={12} md={2.4}>
+          <Card variant="outlined"><CardContent sx={{ py: 1.5 }}>
+            <Typography variant="caption" color="text.secondary">Est. DSJ Profit</Typography>
+            <Typography variant="h5" color={stats.totalProfit >= 0 ? 'success.main' : 'error.main'}>
+              {money(stats.totalProfit)}
+            </Typography>
+          </CardContent></Card>
+        </Grid>
       </Grid>
 
-      <Paper sx={{ p: 2, mb: 3 }}>
-        <Grid container spacing={2} alignItems="center">
-          <Grid item xs={12} sm={6} md={3}>
-            <BuildingSelector
-              value={filters.buildingId}
-              onChange={(e) => handleFilterChange('buildingId', e.target.value)}
-              size="small"
-            />
-          </Grid>
-          <Grid item xs={6} sm={3} md={2}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Service Type</InputLabel>
-              <Select
-                value={filters.serviceFrequency}
-                label="Service Type"
-                onChange={(e) => handleFilterChange('serviceFrequency', e.target.value)}
-              >
-                <MenuItem value="">All Types</MenuItem>
-                <MenuItem value="one_time">One-Time</MenuItem>
-                <MenuItem value="recurring">Recurring</MenuItem>
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={6} sm={3} md={2}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Billing</InputLabel>
-              <Select
-                value={filters.billingType}
-                label="Billing"
-                onChange={(e) => handleFilterChange('billingType', e.target.value)}
-              >
-                <MenuItem value="">All Billing</MenuItem>
-                <MenuItem value="contract">Contract-Based</MenuItem>
-                <MenuItem value="hourly">Hourly</MenuItem>
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={6} sm={3} md={2}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Status</InputLabel>
-              <Select
-                value={filters.status}
-                label="Status"
-                onChange={(e) => handleFilterChange('status', e.target.value)}
-              >
-                <MenuItem value="">All Status</MenuItem>
-                <MenuItem value="pending">Pending</MenuItem>
-                <MenuItem value="in_progress">In Progress</MenuItem>
-                <MenuItem value="completed">Completed</MenuItem>
-                <MenuItem value="cancelled">Cancelled</MenuItem>
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={6} sm={3} md={3}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Payment</InputLabel>
-              <Select
-                value={filters.paymentStatus}
-                label="Payment"
-                onChange={(e) => handleFilterChange('paymentStatus', e.target.value)}
-              >
-                <MenuItem value="">All Payments</MenuItem>
-                <MenuItem value="pending">Pending Payment</MenuItem>
-                <MenuItem value="paid">Paid</MenuItem>
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Scheduled By</InputLabel>
-              <Select
-                value={filters.scheduledBy}
-                label="Scheduled By"
-                onChange={(e) => handleFilterChange('scheduledBy', e.target.value)}
-              >
-                <MenuItem value="">Anyone</MenuItem>
-                {allUsers.map(u => (
-                  <MenuItem key={u._id} value={u._id}>{u.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <Autocomplete
-              freeSolo
-              options={subcategoryOptions}
-              value={filters.subcategory || ''}
-              onChange={(e, newValue) => handleFilterChange('subcategory', newValue || '')}
-              onInputChange={(e, newInputValue) => handleFilterChange('subcategory', newInputValue || '')}
-              renderInput={(params) => (
-                <TextField {...params} label="Service Category" fullWidth size="small" />
-              )}
-            />
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <TextField
-              label="Search notes / pending items"
-              value={filters.observations}
-              onChange={(e) => handleFilterChange('observations', e.target.value)}
-              fullWidth
-              size="small"
-            />
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <FormControl fullWidth size="small">
-              <InputLabel>Pending Items</InputLabel>
-              <Select
-                value={filters.hasPendingItems}
-                label="Pending Items"
-                onChange={(e) => handleFilterChange('hasPendingItems', e.target.value)}
-              >
-                <MenuItem value="">All Records</MenuItem>
-                <MenuItem value="true">Has Pending Items</MenuItem>
-              </Select>
-            </FormControl>
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <DatePicker
-              label="Start Date"
-              value={filters.startDate}
-              onChange={(newValue) => handleFilterChange('startDate', newValue)}
-              slotProps={{ textField: { fullWidth: true, size: 'small' } }}
-            />
-          </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <DatePicker
-              label="End Date"
-              value={filters.endDate}
-              onChange={(newValue) => handleFilterChange('endDate', newValue)}
-              slotProps={{ textField: { fullWidth: true, size: 'small' } }}
-            />
-          </Grid>
-          <Grid item xs={6} sm={3} md={2}>
-            <Button variant="outlined" size="small" onClick={() => applyWeek(new Date())} fullWidth>
-              This Week{weekRangeLabel ? `: ${weekRangeLabel}` : ''}
+      {stats.openPending > 0 && (
+        <Alert
+          severity="error"
+          icon={<FlagIcon />}
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" variant="outlined" onClick={() => setActiveTab(1)}>
+              View Open Apartments
             </Button>
-          </Grid>
-          <Grid item xs={3} sm={1.5} md={1}>
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => {
-                const prev = new Date(weekAnchorDate);
-                prev.setDate(prev.getDate() - 7);
-                applyWeek(prev);
-              }}
-              fullWidth
-            >
-              Prev
-            </Button>
-          </Grid>
-          <Grid item xs={3} sm={1.5} md={1}>
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={() => {
-                const next = new Date(weekAnchorDate);
-                next.setDate(next.getDate() + 7);
-                applyWeek(next);
-              }}
-              fullWidth
-            >
-              Next
-            </Button>
-          </Grid>
-          <Grid item xs={12} sm={6} md={2}>
-            <Button variant="text" size="small" onClick={handleResetFilters} fullWidth>
-              Reset Filters
-            </Button>
-          </Grid>
-        </Grid>
+          }
+        >
+          <strong>{stats.openPending} apartment{stats.openPending === 1 ? '' : 's'}</strong> remain <strong>OPEN (RED ALERT)</strong> with incomplete tasks or scheduled touch-up / painting return visits.
+        </Alert>
+      )}
+
+      {/* Main 4-Tab Hub */}
+      <Paper variant="outlined" sx={{ mb: 2 }}>
+        <Tabs value={activeTab} onChange={(e, v) => setActiveTab(v)} variant="scrollable" scrollButtons="auto">
+          <Tab label="Services & Records" />
+          <Tab label={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>Pending & Return Visits {stats.openPending > 0 && <Chip size="small" color="error" label={stats.openPending} />}</Box>} />
+          <Tab label="Apartment History" />
+          <Tab label="Reports (Weekly / Annual)" />
+        </Tabs>
       </Paper>
 
-      <Accordion sx={{ mb: 3 }}>
-        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-          <Typography variant="subtitle1">Color Settings</Typography>
-        </AccordionSummary>
-        <AccordionDetails>
+      {(activeTab === 0 || activeTab === 1) && (
+        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
           <Grid container spacing={2} alignItems="center">
-            <Grid item xs={12} md={6}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>Job Status</Typography>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth size="small" label="Pending" type="color"
-                    value={colorSettings.status.pending}
-                    onChange={(e) => setColorSettings(prev => ({ ...prev, status: { ...prev.status, pending: e.target.value } }))}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth size="small" label="In Progress" type="color"
-                    value={colorSettings.status.in_progress}
-                    onChange={(e) => setColorSettings(prev => ({ ...prev, status: { ...prev.status, in_progress: e.target.value } }))}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth size="small" label="Completed" type="color"
-                    value={colorSettings.status.completed}
-                    onChange={(e) => setColorSettings(prev => ({ ...prev, status: { ...prev.status, completed: e.target.value } }))}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth size="small" label="Cancelled" type="color"
-                    value={colorSettings.status.cancelled}
-                    onChange={(e) => setColorSettings(prev => ({ ...prev, status: { ...prev.status, cancelled: e.target.value } }))}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-              </Grid>
+            <Grid item xs={12} sm={4} md={3}>
+              <BuildingSelector value={filters.buildingId} onChange={(e) => handleFilterChange('buildingId', e.target.value)} size="small" />
             </Grid>
-
-            <Grid item xs={12} md={6}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>Payment Status</Typography>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth size="small" label="Pending Payment" type="color"
-                    value={colorSettings.payment.pending}
-                    onChange={(e) => setColorSettings(prev => ({ ...prev, payment: { ...prev.payment, pending: e.target.value } }))}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    fullWidth size="small" label="Paid" type="color"
-                    value={colorSettings.payment.paid}
-                    onChange={(e) => setColorSettings(prev => ({ ...prev, payment: { ...prev.payment, paid: e.target.value } }))}
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-              </Grid>
+            <Grid item xs={6} sm={4} md={2}>
+              <TextField fullWidth size="small" label="Unit / Apt" value={filters.unit} onChange={(e) => handleFilterChange('unit', e.target.value)} />
             </Grid>
-
-            <Grid item xs={12}>
-              <Box sx={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}>
-                <Button variant="outlined" onClick={() => setColorSettings(defaultColorSettings)}>
-                  Reset Colors
-                </Button>
-              </Box>
+            <Grid item xs={6} sm={4} md={2}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Cleaning Type</InputLabel>
+                <Select value={filters.cleaningType} label="Cleaning Type" onChange={(e) => handleFilterChange('cleaningType', e.target.value)}>
+                  <MenuItem value="">All Types</MenuItem>
+                  {CLEANING_TYPE_OPTIONS.map(o => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={6} sm={4} md={2}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Frequency</InputLabel>
+                <Select value={filters.serviceFrequency} label="Frequency" onChange={(e) => handleFilterChange('serviceFrequency', e.target.value)}>
+                  <MenuItem value="">All</MenuItem>
+                  <MenuItem value="one_time">One-Time</MenuItem>
+                  <MenuItem value="recurring">Recurring</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={6} sm={4} md={3}>
+              <TextField fullWidth size="small" label="Search #, notes, pending..." value={filters.observations} onChange={(e) => handleFilterChange('observations', e.target.value)} />
+            </Grid>
+            <Grid item xs={6} sm={4} md={2.5}>
+              <DatePicker label="Start Date" value={filters.startDate} onChange={(v) => handleFilterChange('startDate', v)} slotProps={{ textField: { fullWidth: true, size: 'small' } }} />
+            </Grid>
+            <Grid item xs={6} sm={4} md={2.5}>
+              <DatePicker label="End Date" value={filters.endDate} onChange={(v) => handleFilterChange('endDate', v)} slotProps={{ textField: { fullWidth: true, size: 'small' } }} />
+            </Grid>
+            <Grid item xs={6} sm={4} md={2}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Status</InputLabel>
+                <Select value={filters.status} label="Status" onChange={(e) => handleFilterChange('status', e.target.value)}>
+                  <MenuItem value="">All</MenuItem>
+                  <MenuItem value="pending">Pending</MenuItem>
+                  <MenuItem value="in_progress">In Progress</MenuItem>
+                  <MenuItem value="completed">Completed</MenuItem>
+                  <MenuItem value="cancelled">Cancelled</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={6} sm={4} md={2}>
+              <Button fullWidth variant="text" onClick={handleResetFilters}>Reset Filters</Button>
             </Grid>
           </Grid>
-        </AccordionDetails>
-      </Accordion>
+        </Paper>
+      )}
 
-      <Paper sx={{ p: 2 }}>
-        <CreateCleaningJobForm />
-        <CleaningJobsList filters={filters} colorSettings={colorSettings} />
-      </Paper>
+      {activeTab === 0 && (
+        <Paper sx={{ p: 2 }}>
+          <CreateCleaningJobForm />
+          <CleaningJobsList filters={filters} />
+        </Paper>
+      )}
+
+      {activeTab === 1 && (
+        <Paper sx={{ p: 2 }}>
+          <Alert severity="error" sx={{ mb: 2 }}>
+            Apartments stay <strong>OPEN</strong> and highlighted in <strong>RED</strong> until all flagged checklist tasks and scheduled return visits are resolved and validated by a supervisor.
+          </Alert>
+          <CleaningJobsList filters={pendingFilters} />
+        </Paper>
+      )}
+
+      {activeTab === 2 && (
+        <Paper sx={{ p: 2 }}>
+          <CleaningHistoryTab defaultBuildingId={filters.buildingId} />
+        </Paper>
+      )}
+
+      {activeTab === 3 && (
+        <Paper sx={{ p: 2 }}>
+          <CleaningReportsTab />
+        </Paper>
+      )}
     </Box>
   );
 };

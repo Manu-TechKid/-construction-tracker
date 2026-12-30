@@ -22,12 +22,15 @@ router
   .post(noteController.createNote);
 
 router.get('/search-buildings', noteController.searchBuildings);
+router.get('/pending-alerts', noteController.getPendingNoteAlerts);
 
 router
   .route('/:id')
   .get(noteController.getNote)
   .patch(noteController.updateNote)
   .delete(restrictTo('admin', 'manager'), noteController.deleteNote);
+
+router.patch('/:id/pending-task', noteController.updateNotePendingTask);
 
 router.get('/building/:buildingId', noteController.getBuildingNotes);
 
