@@ -58,6 +58,7 @@ import {
   ChevronRight as ChevronRightIcon,
   History as HistoryIcon,
   Clear as ClearIcon,
+  ShoppingCart as CartIcon,
 } from '@mui/icons-material';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
@@ -245,6 +246,7 @@ const DashboardLayout = () => {
     if (hasPermission(['read:all'])) {
       items.push({ text: 'Calls', icon: <CallIcon fontSize="small" />, path: '/calls', group: 'Core Operations' });
     }
+    items.push({ text: 'Purchases & Materials', icon: <CartIcon fontSize="small" />, path: '/purchases', group: 'Core Operations' });
     items.push({ text: 'Apartment Search', icon: <SearchIcon fontSize="small" />, path: '/apartment-search', group: 'Core Operations' });
 
     // Workforce & Time

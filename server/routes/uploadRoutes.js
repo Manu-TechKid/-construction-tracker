@@ -308,4 +308,52 @@ router.post('/building-document', buildingDocumentUpload.single('document'), cat
   });
 }));
 
+// Purchase receipt upload (images or PDF up to 10MB)
+const receiptStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const uploadPath = path.join(__dirname, '../public/uploads/receipts');
+    if (!fs.existsSync(uploadPath)) {
+      fs.mkdirSync(uploadPath, { recursive: true });
+    }
+    cb(null, uploadPath);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const safeExt = path.extname(file.originalname).replace(/[^a-zA-Z0-9.]/g, '');
+    cb(null, `receipt-${uniqueSuffix}${safeExt}`);
+  }
+});
+
+const receiptUpload = multer({
+  storage: receiptStorage,
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('image/') || file.mimetype === 'application/pdf') {
+      cb(null, true);
+    } else {
+      cb(new AppError('Only image files or PDF receipts are allowed', 400), false);
+    }
+  },
+  limits: {
+    fileSize: 10 * 1024 * 1024
+  }
+});
+
+router.post('/receipt', receiptUpload.single('receipt'), catchAsync(async (req, res, next) => {
+  if (!req.file) {
+    return next(new AppError('No receipt file provided', 400));
+  }
+
+  res.status(201).json({
+    status: 'success',
+    data: {
+      receipt: {
+        url: `/uploads/receipts/${req.file.filename}`,
+        filename: req.file.originalname || req.file.filename,
+        mimeType: req.file.mimetype,
+        uploadedAt: new Date()
+      }
+    }
+  });
+}));
+
 module.exports = router;

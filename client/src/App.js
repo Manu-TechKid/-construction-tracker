@@ -89,6 +89,7 @@ import MyPayStubs from './pages/payStubs/MyPayStubs';
 import PayStubsAdmin from './pages/payStubs/PayStubsAdmin';
 import BuildingActivityLog from './pages/buildingActivities/BuildingActivityLog';
 import ManagementCompanies from './pages/managementCompanies/ManagementCompanies';
+import Purchases from './pages/purchases/Purchases';
 
 // Route Protection
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -256,6 +257,12 @@ const AppContent = () => {
                           <ManagementCompanies />
                         </RoleBasedRoute>
                       }
+                    />
+
+                    {/* Purchases & Materials */}
+                    <Route
+                      path="purchases"
+                      element={<Purchases />}
                     />
 
                     {/* Buildings */}

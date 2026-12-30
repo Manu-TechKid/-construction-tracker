@@ -5,6 +5,7 @@ const Reminder = require('../models/Reminder');
 const Invoice = require('../models/Invoice').Invoice;
 const WorkOrder = require('../models/WorkOrder');
 const CleaningJob = require('../models/CleaningJob');
+const { Purchase } = require('../models/Purchase');
 const AppError = require('../utils/appError');
 const catchAsync = require('../utils/catchAsync');
 const APIFeatures = require('../utils/apiFeatures');
@@ -601,10 +602,14 @@ exports.getBuildingFinancialSummary = catchAsync(async (req, res, next) => {
         return next(new AppError('No building found with that ID', 404));
     }
 
-    const [invoices, workOrders, cleaningJobs] = await Promise.all([
+    const [invoices, workOrders, cleaningJobs, purchases] = await Promise.all([
         Invoice.find({ building: buildingId, deleted: { $ne: true } }).select('status total subtotal taxAmount discount'),
         WorkOrder.find({ building: buildingId, deleted: { $ne: true } }).select('status price cost estimatedCost actualCost'),
-        CleaningJob.find({ building: buildingId }).select('status clientBilling dsjCosts hasPendingAlert')
+        CleaningJob.find({ building: buildingId }).select('status clientBilling dsjCosts hasPendingAlert'),
+        Purchase.find({
+            deleted: { $ne: true },
+            $or: [{ building: buildingId }, { 'allocations.building': buildingId }]
+        }).select('building totalAmount allocations')
     ]);
 
     const invoiceSummary = invoices.reduce(
@@ -656,13 +661,34 @@ exports.getBuildingFinancialSummary = catchAsync(async (req, res, next) => {
         { totalCount: 0, totalBilled: 0, totalCost: 0, estimatedProfit: 0, pendingAlerts: 0 }
     );
 
+    const purchaseSummary = purchases.reduce(
+        (acc, p) => {
+            if (Array.isArray(p.allocations) && p.allocations.length > 0) {
+                const matchingAmt = p.allocations
+                    .filter((a) => String(a.building) === String(buildingId))
+                    .reduce((s, a) => s + Number(a.amount || 0), 0);
+                if (matchingAmt > 0) {
+                    acc.purchaseCount += 1;
+                    acc.totalAllocated += matchingAmt;
+                }
+            } else if (String(p.building) === String(buildingId)) {
+                acc.purchaseCount += 1;
+                acc.totalAllocated += Number(p.totalAmount || 0);
+            }
+            return acc;
+        },
+        { purchaseCount: 0, totalAllocated: 0 }
+    );
+    purchaseSummary.totalAllocated = Number(purchaseSummary.totalAllocated.toFixed(2));
+
     res.status(200).json({
         status: 'success',
         data: {
             summary: {
                 invoices: invoiceSummary,
                 workOrders: woSummary,
-                cleaning: cleaningSummary
+                cleaning: cleaningSummary,
+                purchases: purchaseSummary
             }
         }
     });

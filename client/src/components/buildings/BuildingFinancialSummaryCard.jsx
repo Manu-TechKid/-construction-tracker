@@ -60,7 +60,7 @@ const BuildingFinancialSummaryCard = ({ buildingId }) => {
     return null;
   }
 
-  const { invoices, workOrders, cleaning } = data.data.summary;
+  const { invoices, workOrders, cleaning, purchases } = data.data.summary;
 
   return (
     <Box sx={{ mb: 2.5 }}>
@@ -115,6 +115,14 @@ const BuildingFinancialSummaryCard = ({ buildingId }) => {
           color="info"
           label={`Cleaning Jobs: ${cleaning.totalCount} • Profit Est. ${formatCurrency(cleaning.estimatedProfit)}`}
         />
+        {purchases && (
+          <Chip
+            size="small"
+            variant="outlined"
+            color="secondary"
+            label={`Material Purchases (Allocated): ${formatCurrency(purchases.totalAllocated)} (${purchases.purchaseCount})`}
+          />
+        )}
         {cleaning.pendingAlerts > 0 && (
           <Chip
             size="small"
