@@ -259,9 +259,6 @@ const CreateCleaningJobForm = () => {
     }
 
     const selectedWorkerIds = formData.workers.map(w => (typeof w === 'object' ? w._id : w)).filter(Boolean);
-    const selectedWorkerNames = formData.workers
-      .map(w => (typeof w === 'object' ? w.name : allUsers.find(u => u._id === w)?.name))
-      .filter(Boolean);
 
     const payload = {
       serviceDate: formData.serviceDate || undefined,
@@ -281,7 +278,7 @@ const CreateCleaningJobForm = () => {
       supervisor: formData.supervisor || undefined,
       returnAssignedTo: formData.returnAssignedTo || undefined,
       workers: selectedWorkerIds,
-      worker: formData.worker.trim() || selectedWorkerNames.join(', '),
+      worker: formData.worker.trim(),
       checklist: formData.checklist,
       workerLogs: formData.workerLogs.filter(wl => wl.worker || wl.workerName || Number(wl.effectiveHours) > 0 || Number(wl.agreedRate) > 0),
       dsjCosts: {
@@ -349,7 +346,7 @@ const CreateCleaningJobForm = () => {
                 <TextField name="serviceDate" label="Service Date" type="date" value={formData.serviceDate} fullWidth size="small" InputLabelProps={{ shrink: true }} onChange={handleChange} />
               </Grid>
               <Grid item xs={12} sm={6} md={3}>
-                <BuildingSelector value={formData.buildingId} onChange={(e) => setFormData(prev => ({ ...prev, buildingId: e.target.value }))} size="small" />
+                <BuildingSelector hideChip value={formData.buildingId} onChange={(e) => setFormData(prev => ({ ...prev, buildingId: e.target.value }))} size="small" />
               </Grid>
               <Grid item xs={6} sm={3} md={2}>
                 <TextField name="unit" label="Unit / Apt" placeholder="e.g. 503" value={formData.unit} fullWidth size="small" onChange={handleChange} />
@@ -446,7 +443,16 @@ const CreateCleaningJobForm = () => {
                 />
               </Grid>
               <Grid item xs={12} sm={6} md={3}>
-                <TextField name="worker" label="External Worker Name" value={formData.worker} fullWidth size="small" onChange={handleChange} />
+                <TextField
+                  name="worker"
+                  label="External Worker Name (Optional)"
+                  placeholder="e.g. Xiomara Acevedo"
+                  helperText="Only if not in the list above (e.g. subcontractor)"
+                  value={formData.worker}
+                  fullWidth
+                  size="small"
+                  onChange={handleChange}
+                />
               </Grid>
             </Grid>
           </AccordionDetails>

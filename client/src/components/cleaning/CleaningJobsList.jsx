@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -51,20 +52,17 @@ import BuildingSelector from '../common/BuildingSelector';
 import {
   CLEANING_TYPE_OPTIONS,
   RETURN_REASON_OPTIONS,
+  combineWorkerNames,
+  extractExternalWorkerName,
   formatRecurrenceLabel,
   getCleaningTypeMeta,
   getReturnReasonLabel,
   getStaticPhotoUrl,
+  getSystemWorkerNames,
   money,
 } from './cleaningConstants';
 
-const getPerformedByLabel = (job) => {
-  if (Array.isArray(job.workers) && job.workers.length > 0) {
-    const names = job.workers.map(w => (typeof w === 'object' ? w?.name : '')).filter(Boolean);
-    if (names.length > 0) return names.join(', ');
-  }
-  return job.worker || '-';
-};
+const getPerformedByLabel = (job) => combineWorkerNames(job);
 
 const getScheduledByLabel = (job) => {
   if (job.scheduledBy && typeof job.scheduledBy === 'object' && job.scheduledBy.name) return job.scheduledBy.name;
@@ -120,6 +118,18 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
   const handleOpenEdit = (job) => {
     setEditJob(job);
     setActionError('');
+
+    const mappedWorkers = Array.isArray(job.workers)
+      ? job.workers
+          .map((w) => {
+            if (typeof w === 'object' && w?._id) {
+              return allUsers.find((u) => u._id === w._id) || w;
+            }
+            return allUsers.find((u) => u._id === w) || null;
+          })
+          .filter(Boolean)
+      : [];
+
     setEditData({
       serviceDate: job?.serviceDate ? String(job.serviceDate).slice(0, 10) : '',
       buildingId: job?.building?._id ? String(job.building._id) : '',
@@ -128,6 +138,10 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
       serviceFrequency: job.serviceFrequency || 'one_time',
       roomsCleaned: job.roomsCleaned ?? 0,
       roomDetails: job.roomDetails || '',
+      scheduledBy: job?.scheduledBy?._id || (typeof job?.scheduledBy === 'string' ? job.scheduledBy : ''),
+      supervisor: job?.supervisor?._id || (typeof job?.supervisor === 'string' ? job.supervisor : ''),
+      workers: mappedWorkers,
+      worker: extractExternalWorkerName(job),
       status: job.status || 'pending',
       paymentStatus: job.paymentStatus || 'pending',
       dsjCosts: {
@@ -155,7 +169,16 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
     setActionError('');
     setActionSuccess('');
     try {
-      await updateCleaningJob({ id: editJob._id, ...editData }).unwrap();
+      const payload = {
+        ...editData,
+        scheduledBy: editData.scheduledBy || null,
+        supervisor: editData.supervisor || null,
+        workers: Array.isArray(editData.workers)
+          ? editData.workers.map((w) => (typeof w === 'object' ? w._id : w)).filter(Boolean)
+          : [],
+        worker: String(editData.worker || '').trim(),
+      };
+      await updateCleaningJob({ id: editJob._id, ...payload }).unwrap();
       setActionSuccess('Cleaning record updated.');
       setEditJob(null);
     } catch (err) {
@@ -266,8 +289,26 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
                     </Stack>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2">{getPerformedByLabel(job)}</Typography>
-                    <Typography variant="caption" color="text.secondary">Sched: {getScheduledByLabel(job)}</Typography>
+                    <Typography variant="body2" fontWeight={500}>
+                      {getPerformedByLabel(job)}
+                    </Typography>
+                    {extractExternalWorkerName(job) && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        color="info"
+                        label={`Ext: ${extractExternalWorkerName(job)}`}
+                        sx={{ height: 18, fontSize: 10, my: 0.25 }}
+                      />
+                    )}
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      Sched: {getScheduledByLabel(job)}
+                    </Typography>
+                    {(job.supervisor?.name || job.supervisorName) && (
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        Sup: {job.supervisor?.name || job.supervisorName}
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell align="center">
                     {totalCount > 0 ? (
@@ -359,9 +400,10 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
               <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">Cleaning Type</Typography><Typography>{getCleaningTypeMeta(viewJob.cleaningType).label}</Typography></Grid>
               <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">Rooms</Typography><Typography>{viewJob.roomsCleaned || 0} {viewJob.roomDetails ? `(${viewJob.roomDetails})` : ''}</Typography></Grid>
               <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">Scheduled By</Typography><Typography>{getScheduledByLabel(viewJob)}</Typography></Grid>
-              <Grid item xs={6} sm={4}><Typography variant="caption" color="text.secondary">Performed By</Typography><Typography>{getPerformedByLabel(viewJob)}</Typography></Grid>
-              <Grid item xs={6} sm={4}><Typography variant="caption" color="text.secondary">Supervisor</Typography><Typography>{viewJob.supervisor?.name || viewJob.supervisorName || '-'}</Typography></Grid>
-              <Grid item xs={12} sm={4}><Typography variant="caption" color="text.secondary">Final Approval</Typography><Typography>{viewJob.finalApproval?.approved ? `Approved by ${viewJob.finalApproval.approvedByName || 'Supervisor'}` : 'Not approved yet'}</Typography></Grid>
+              <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">Performed By (System)</Typography><Typography>{getSystemWorkerNames(viewJob).join(', ') || '-'}</Typography></Grid>
+              <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">External Worker Name</Typography><Typography>{extractExternalWorkerName(viewJob) || '-'}</Typography></Grid>
+              <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">Supervisor</Typography><Typography>{viewJob.supervisor?.name || viewJob.supervisorName || '-'}</Typography></Grid>
+              <Grid item xs={6} sm={3}><Typography variant="caption" color="text.secondary">Final Approval</Typography><Typography>{viewJob.finalApproval?.approved ? `Approved by ${viewJob.finalApproval.approvedByName || 'Supervisor'}` : 'Not approved yet'}</Typography></Grid>
 
               <Grid item xs={12}><Divider /></Grid>
               <Grid item xs={12}>
@@ -476,16 +518,24 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
         <DialogContent dividers>
           <Grid container spacing={2} sx={{ pt: 1 }}>
             <Grid item xs={6} sm={4}><TextField fullWidth size="small" type="date" label="Service Date" InputLabelProps={{ shrink: true }} value={editData.serviceDate || ''} onChange={(e) => setEditData(p => ({ ...p, serviceDate: e.target.value }))} /></Grid>
-            <Grid item xs={12} sm={4}><BuildingSelector value={editData.buildingId || ''} onChange={(e) => setEditData(p => ({ ...p, buildingId: e.target.value }))} size="small" /></Grid>
+            <Grid item xs={12} sm={4}><BuildingSelector hideChip value={editData.buildingId || ''} onChange={(e) => setEditData(p => ({ ...p, buildingId: e.target.value }))} size="small" /></Grid>
             <Grid item xs={6} sm={4}><TextField fullWidth size="small" label="Unit / Apt" value={editData.unit || ''} onChange={(e) => setEditData(p => ({ ...p, unit: e.target.value }))} /></Grid>
-            <Grid item xs={6} sm={4}>
+            <Grid item xs={6} sm={3}>
               <FormControl fullWidth size="small"><InputLabel>Cleaning Type</InputLabel>
                 <Select label="Cleaning Type" value={editData.cleaningType || 'general_clean'} onChange={(e) => setEditData(p => ({ ...p, cleaningType: e.target.value }))}>
                   {CLEANING_TYPE_OPTIONS.map(o => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={6} sm={4}>
+            <Grid item xs={6} sm={3}>
+              <FormControl fullWidth size="small"><InputLabel>Frequency</InputLabel>
+                <Select label="Frequency" value={editData.serviceFrequency || 'one_time'} onChange={(e) => setEditData(p => ({ ...p, serviceFrequency: e.target.value }))}>
+                  <MenuItem value="one_time">One-Time</MenuItem>
+                  <MenuItem value="recurring">Recurring</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={6} sm={3}>
               <FormControl fullWidth size="small"><InputLabel>Status</InputLabel>
                 <Select label="Status" value={editData.status || 'pending'} onChange={(e) => setEditData(p => ({ ...p, status: e.target.value }))}>
                   <MenuItem value="pending">Pending</MenuItem>
@@ -495,8 +545,64 @@ const CleaningJobsList = ({ filters, colorSettings }) => {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={6} sm={4}>
+            <Grid item xs={6} sm={3}>
               <TextField fullWidth size="small" type="number" label="Rooms Cleaned" value={editData.roomsCleaned ?? 0} onChange={(e) => setEditData(p => ({ ...p, roomsCleaned: e.target.value }))} />
+            </Grid>
+
+            {/* People Section — Editable Scheduler, Supervisor, System Workers & External Worker */}
+            <Grid item xs={12}>
+              <Divider><Typography variant="caption" color="text.secondary">PEOPLE</Typography></Divider>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Scheduled By</InputLabel>
+                <Select
+                  label="Scheduled By"
+                  value={editData.scheduledBy || ''}
+                  onChange={(e) => setEditData(p => ({ ...p, scheduledBy: e.target.value }))}
+                >
+                  <MenuItem value="">None</MenuItem>
+                  {allUsers.map(u => <MenuItem key={u._id} value={u._id}>{u.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <FormControl fullWidth size="small">
+                <InputLabel>Supervisor</InputLabel>
+                <Select
+                  label="Supervisor"
+                  value={editData.supervisor || ''}
+                  onChange={(e) => setEditData(p => ({ ...p, supervisor: e.target.value }))}
+                >
+                  <MenuItem value="">None</MenuItem>
+                  {allUsers.map(u => <MenuItem key={u._id} value={u._id}>{u.name}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <Autocomplete
+                multiple
+                options={allUsers}
+                getOptionLabel={(o) => o?.name || ''}
+                isOptionEqualToValue={(o, v) => o._id === v._id}
+                value={Array.isArray(editData.workers) ? editData.workers : []}
+                onChange={(e, val) => setEditData(p => ({ ...p, workers: val }))}
+                renderInput={(params) => <TextField {...params} label="Performed By (Workers)" size="small" />}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6} md={3}>
+              <TextField
+                fullWidth
+                size="small"
+                label="External Worker Name (Optional)"
+                placeholder="e.g. Xiomara Acevedo"
+                helperText="Only if not in the list above"
+                value={editData.worker || ''}
+                onChange={(e) => setEditData(p => ({ ...p, worker: e.target.value }))}
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <Divider><Typography variant="caption" color="text.secondary">FINANCIALS</Typography></Divider>
             </Grid>
 
             <Grid item xs={6} sm={3}><TextField fullWidth size="small" type="number" label="Billed $" value={editData.clientBilling?.billedAmount ?? 0} onChange={(e) => setEditData(p => ({ ...p, clientBilling: { ...p.clientBilling, billedAmount: e.target.value } }))} /></Grid>

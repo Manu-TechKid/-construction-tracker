@@ -72,3 +72,42 @@ export const calcHoursFromClock = (clockIn, clockOut, breakMinutes = 0) => {
 };
 
 export const money = (val) => `$${Number(val || 0).toFixed(2)}`;
+
+const splitWorkerNames = (raw) =>
+  String(raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+// Returns system worker names that are populated on job.workers
+export const getSystemWorkerNames = (job) => {
+  if (!Array.isArray(job?.workers)) return [];
+  return job.workers
+    .map((w) => (typeof w === 'object' ? w?.name : ''))
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+};
+
+// Returns only external/manual worker names from job.worker (excluding duplicates already in job.workers)
+export const extractExternalWorkerName = (job) => {
+  const systemSet = new Set(getSystemWorkerNames(job).map((n) => n.toLowerCase()));
+  const externals = splitWorkerNames(job?.worker).filter(
+    (n) => !systemSet.has(n.toLowerCase())
+  );
+  return externals.join(', ');
+};
+
+// Combines system workers + external worker names without duplicates
+export const combineWorkerNames = (job) => {
+  const seen = new Set();
+  const result = [];
+  [...getSystemWorkerNames(job), ...splitWorkerNames(job?.worker)].forEach((name) => {
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(name);
+    }
+  });
+  return result.length > 0 ? result.join(', ') : '-';
+};
+

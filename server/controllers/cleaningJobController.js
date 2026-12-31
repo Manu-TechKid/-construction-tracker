@@ -180,10 +180,10 @@ const normalizeCleaningPayload = async (body, currentUserId, existingDoc = null)
     payload.price = Number((payload.hoursWorked * payload.hourlyRate).toFixed(2));
   }
 
-  // Resolve user name snapshots
+  // Resolve user name snapshots (use null so findByIdAndUpdate actually clears the field)
   const resolveUserName = async (idField, nameField) => {
     if (payload[idField] === '' || payload[idField] === null) {
-      payload[idField] = undefined;
+      payload[idField] = null;
       payload[nameField] = '';
       return;
     }
@@ -202,21 +202,18 @@ const normalizeCleaningPayload = async (body, currentUserId, existingDoc = null)
   if ('supervisor' in payload) await resolveUserName('supervisor', 'supervisorName');
   if ('returnAssignedTo' in payload) await resolveUserName('returnAssignedTo', 'returnAssignedToName');
 
-  // Normalize workers array + legacy worker string
+  // Normalize workers array + keep explicit external worker string intact (allow clearing to '')
   if (Array.isArray(payload.workers)) {
     const validWorkerIds = payload.workers
       .map(w => (typeof w === 'object' && w?._id ? String(w._id) : String(w || '')))
       .filter(id => mongoose.Types.ObjectId.isValid(id));
     payload.workers = [...new Set(validWorkerIds)];
-
-    if (payload.workers.length > 0 && (!payload.worker || String(payload.worker).trim() === '')) {
-      const workerDocs = await User.find({ _id: { $in: payload.workers } }).select('name').lean();
-      if (workerDocs.length > 0) {
-        payload.worker = workerDocs.map(w => w.name).filter(Boolean).join(', ');
-      }
-    }
   } else if (payload.workers === null || payload.workers === '') {
     payload.workers = [];
+  }
+
+  if (typeof payload.worker === 'string') {
+    payload.worker = payload.worker.trim();
   }
 
   // Normalize workerLogs user names
@@ -739,7 +736,18 @@ exports.getCleaningReports = catchAsync(async (req, res) => {
         row.pendingBalance += wl.pendingBalance || 0;
       });
     } else {
-      const wName = (Array.isArray(j.workers) && j.workers.length ? j.workers.map(w => w.name).filter(Boolean).join(', ') : '') || j.worker || 'Unassigned';
+      const sysNames = Array.isArray(j.workers) ? j.workers.map(w => w?.name).map(s => String(s || '').trim()).filter(Boolean) : [];
+      const extNames = String(j.worker || '').split(',').map(s => s.trim()).filter(Boolean);
+      const seen = new Set();
+      const mergedNames = [];
+      [...sysNames, ...extNames].forEach(n => {
+        const key = n.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          mergedNames.push(n);
+        }
+      });
+      const wName = mergedNames.join(', ') || 'Unassigned';
       if (!workerMap.has(wName)) {
         workerMap.set(wName, {
           workerId: wName,

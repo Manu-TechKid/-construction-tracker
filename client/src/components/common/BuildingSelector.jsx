@@ -16,6 +16,7 @@ const BuildingSelector = ({
   size = 'medium', 
   showLabel = true,
   fullWidth = true,
+  hideChip = false,
   sx = {},
   value,
   onChange,
@@ -115,7 +116,7 @@ const BuildingSelector = ({
         </Select>
       </FormControl>
 
-      {selectedBuildingForDisplay && (
+      {!hideChip && selectedBuildingForDisplay && (
         <Tooltip title={`Clear selection: ${selectedBuildingForDisplay.name}`}>
           <Chip
             icon={<BuildingIcon />}

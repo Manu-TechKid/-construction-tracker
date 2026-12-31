@@ -28,7 +28,7 @@ import { Flag as FlagIcon, Search as SearchIcon } from '@mui/icons-material';
 import BuildingSelector from '../common/BuildingSelector';
 import { useGetApartmentHistoryQuery } from '../../features/cleaning/cleaningJobsApiSlice';
 import { safeFormatDate } from '../../utils/dateUtils';
-import { CLEANING_TYPE_OPTIONS, getCleaningTypeMeta, money } from './cleaningConstants';
+import { CLEANING_TYPE_OPTIONS, combineWorkerNames, getCleaningTypeMeta, money } from './cleaningConstants';
 
 const MONTHS = [
   { value: '', label: 'All Months' },
@@ -70,7 +70,7 @@ const CleaningHistoryTab = ({ defaultBuildingId = '' }) => {
         </Typography>
         <Grid container spacing={2} alignItems="center">
           <Grid item xs={12} sm={4} md={3}>
-            <BuildingSelector value={buildingId} onChange={(e) => setBuildingId(e.target.value)} size="small" />
+            <BuildingSelector hideChip value={buildingId} onChange={(e) => setBuildingId(e.target.value)} size="small" />
           </Grid>
           <Grid item xs={12} sm={4} md={2}>
             <TextField
@@ -244,7 +244,7 @@ const CleaningHistoryTab = ({ defaultBuildingId = '' }) => {
                 <TableBody>
                   {history.jobs.map(job => {
                     const typeMeta = getCleaningTypeMeta(job.cleaningType);
-                    const workersLabel = (job.workers || []).map(w => w.name).filter(Boolean).join(', ') || job.worker || '-';
+                    const workersLabel = combineWorkerNames(job);
                     return (
                       <TableRow key={job._id} sx={{ bgcolor: job.hasPendingAlert ? 'rgba(211, 47, 47, 0.08)' : undefined }}>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
