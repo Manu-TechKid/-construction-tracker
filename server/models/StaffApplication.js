@@ -34,8 +34,24 @@ const weeklyAvailabilitySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const employerHistorySchema = new mongoose.Schema(
+  {
+    company: { type: String, trim: true, default: '' },
+    jobTitle: { type: String, trim: true, default: '' },
+    fromMonth: { type: String, trim: true, default: '' },
+    toMonth: { type: String, trim: true, default: '' },
+    employerPhone: { type: String, trim: true, default: '' },
+    reasonForLeaving: { type: String, trim: true, default: '' },
+    mainDuties: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const referenceSchema = new mongoose.Schema(
   {
+    name: { type: String, trim: true, default: '' },
+    relationship: { type: String, trim: true, default: '' },
+    // Kept for legacy records created before name/relationship split
     nameAndRelationship: { type: String, trim: true, default: '' },
     phone: { type: String, trim: true, default: '' },
   },
@@ -51,10 +67,9 @@ const staffApplicationSchema = new mongoose.Schema(
     },
     applicationType: {
       type: String,
-      enum: ['cleaning', 'construction', 'general'],
-      default: 'cleaning',
+      enum: ['unified', 'cleaning', 'construction', 'general'],
+      default: 'unified',
     },
-    // Unique tokenized invite link sent to candidate (no account required)
     inviteToken: {
       type: String,
       unique: true,
@@ -63,7 +78,7 @@ const staffApplicationSchema = new mongoose.Schema(
     },
     tokenExpiresAt: {
       type: Date,
-      default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
+      default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     },
     submittedAt: { type: Date, default: null },
 
@@ -73,33 +88,58 @@ const staffApplicationSchema = new mongoose.Schema(
       default: 'invited',
     },
 
-    // 01. Applicant Information
+    // 01. Personal Information
     applicantInfo: {
       fullLegalName: { type: String, trim: true, default: '' },
       preferredName: { type: String, trim: true, default: '' },
       phone: { type: String, trim: true, default: '' },
+      altPhone: { type: String, trim: true, default: '' },
       email: { type: String, trim: true, lowercase: true, default: '' },
       streetAddress: { type: String, trim: true, default: '' },
       city: { type: String, trim: true, default: '' },
       state: { type: String, trim: true, default: '' },
       zipCode: { type: String, trim: true, default: '' },
+      preferredContactMethod: {
+        type: String,
+        enum: ['Phone call', 'Text message', 'Email', ''],
+        default: '',
+      },
+      over18: { type: Boolean, default: null },
+      legallyAuthorizedUS: { type: Boolean, default: null },
+      needsSponsorship: { type: Boolean, default: null },
     },
 
-    // 02. Position & Employment Details
+    // 02. Position and Employment Details
     positionDetails: {
       positionsOfInterest: {
         type: [String],
         default: [],
       },
       otherPosition: { type: String, trim: true, default: '' },
+      employmentTypes: {
+        type: [String],
+        default: [],
+      },
+      // Legacy single-value field kept for backward compatibility
       employmentPreference: {
         type: String,
-        enum: ['full_time', 'part_time', 'on_call_flexible', ''],
+        enum: ['full_time', 'part_time', 'on_call_flexible', 'contract', ''],
         default: '',
       },
+      paySchedule: {
+        type: String,
+        enum: ['Daily', 'Weekly', 'Every two weeks', ''],
+        default: '',
+      },
+      desiredPayRate: { type: String, trim: true, default: '' },
+      earliestStartDate: { type: Date, default: null },
+      // Legacy copy kept for older records
       legallyAuthorizedUS: { type: Boolean, default: null },
       ableToTravel: { type: Boolean, default: null },
-      earliestStartDate: { type: Date, default: null },
+      willingToWorkOvertime: { type: Boolean, default: null },
+      reliableTransportation: { type: Boolean, default: null },
+      validDriversLicense: { type: Boolean, default: null },
+      canPerformEssentialDuties: { type: Boolean, default: null },
     },
 
     // 03. Weekly Availability (Mon–Sun)
@@ -108,18 +148,38 @@ const staffApplicationSchema = new mongoose.Schema(
       default: () => DEFAULT_WEEKLY_AVAILABILITY.map((d) => ({ ...d })),
     },
 
-    // 04. Cleaning Experience & Skills
+    // 04. Experience and Skills
     experienceAndSkills: {
+      hasConstructionExperience: { type: Boolean, default: null },
+      yearsConstruction: { type: String, trim: true, default: '' },
+      yearsCleaning: { type: String, trim: true, default: '' },
+      // Legacy combined field
       yearsOfExperience: { type: String, trim: true, default: '' },
-      languagesSpoken: { type: String, trim: true, default: '' },
       cleaningSkills: {
         type: [String],
         default: [],
       },
+      tradeSkills: {
+        type: [String],
+        default: [],
+      },
+      certifications: {
+        type: [String],
+        default: [],
+      },
+      languagesSpoken: { type: String, trim: true, default: '' },
       additionalSkills: { type: String, trim: true, default: '' },
     },
 
-    // 05. Previous Employment
+    // 05. Employment History (2 employers)
+    employmentHistory: {
+      type: [employerHistorySchema],
+      default: () => [
+        { company: '', jobTitle: '', fromMonth: '', toMonth: '', employerPhone: '', reasonForLeaving: '', mainDuties: '' },
+        { company: '', jobTitle: '', fromMonth: '', toMonth: '', employerPhone: '', reasonForLeaving: '', mainDuties: '' },
+      ],
+    },
+    // Legacy single-employer field kept for backward compatibility
     previousEmployment: {
       mostRecentEmployer: { type: String, trim: true, default: '' },
       jobTitleDuties: { type: String, trim: true, default: '' },
@@ -127,16 +187,21 @@ const staffApplicationSchema = new mongoose.Schema(
       employerPhone: { type: String, trim: true, default: '' },
     },
 
-    // 06. Professional References
+    // 06. References and Emergency Contact
     references: {
       type: [referenceSchema],
       default: () => [
-        { nameAndRelationship: '', phone: '' },
-        { nameAndRelationship: '', phone: '' },
+        { name: '', relationship: '', nameAndRelationship: '', phone: '' },
+        { name: '', relationship: '', nameAndRelationship: '', phone: '' },
       ],
     },
+    emergencyContact: {
+      name: { type: String, trim: true, default: '' },
+      phone: { type: String, trim: true, default: '' },
+    },
+    referralSource: { type: String, trim: true, default: '' },
 
-    // 07. Bank Information — Direct Deposit (Optional, encrypted at rest!)
+    // Legacy encrypted bank info (no longer collected on pre-hire form; kept strictly for older records)
     bankInfo: {
       bankName: { type: String, trim: true, default: '' },
       accountHolderName: { type: String, trim: true, default: '' },
@@ -153,11 +218,14 @@ const staffApplicationSchema = new mongoose.Schema(
       authorized: { type: Boolean, default: false },
     },
 
-    // Certification & Signature
+    // 07. Declaration & Signatures (including mandatory Maryland Lie Detector Notice)
     signature: {
+      lieDetectorSignatureName: { type: String, trim: true, default: '' },
+      lieDetectorSignatureDate: { type: Date, default: null },
       typedName: { type: String, trim: true, default: '' },
       signatureDataUrl: { type: String, default: '' },
       signedDate: { type: Date, default: null },
+      consentAccepted: { type: Boolean, default: false },
     },
 
     // Optional uploaded CV / Resume document
@@ -168,7 +236,11 @@ const staffApplicationSchema = new mongoose.Schema(
       uploadedAt: { type: Date, default: null },
     },
 
-    // Admin / Review Metadata
+    // For Office Use Only + Admin Review Metadata
+    officeUse: {
+      receivedBy: { type: String, trim: true, default: '' },
+      remarks: { type: String, trim: true, default: '' },
+    },
     linkedUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedAt: { type: Date, default: null },
@@ -207,7 +279,11 @@ staffApplicationSchema.pre('save', async function (next) {
 });
 
 staffApplicationSchema.index({ status: 1, applicationType: 1, deleted: 1 });
-staffApplicationSchema.index({ 'applicantInfo.fullLegalName': 'text', 'applicantInfo.email': 'text', 'applicantInfo.phone': 'text' });
+staffApplicationSchema.index({
+  'applicantInfo.fullLegalName': 'text',
+  'applicantInfo.email': 'text',
+  'applicantInfo.phone': 'text',
+});
 
 staffApplicationSchema.statics.DEFAULT_WEEKLY_AVAILABILITY = DEFAULT_WEEKLY_AVAILABILITY;
 

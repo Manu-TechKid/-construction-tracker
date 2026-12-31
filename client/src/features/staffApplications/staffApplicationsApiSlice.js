@@ -49,10 +49,10 @@ export const staffApplicationsApiSlice = apiSlice.injectEndpoints({
       ],
     }),
     updateStaffApplicationStatus: builder.mutation({
-      query: ({ id, status, reviewNotes }) => ({
+      query: ({ id, status, reviewNotes, officeUse }) => ({
         url: `/staff-applications/${id}/status`,
         method: 'PATCH',
-        body: { status, reviewNotes },
+        body: { status, reviewNotes, officeUse },
       }),
       invalidatesTags: (result, error, { id }) => [
         { type: 'StaffApplication', id },

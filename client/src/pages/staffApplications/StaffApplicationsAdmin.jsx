@@ -73,7 +73,7 @@ const StaffApplicationsAdmin = () => {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteForm, setInviteForm] = useState({
-    applicationType: 'cleaning',
+    applicationType: 'unified',
     fullLegalName: '',
     phone: '',
     email: '',
@@ -84,7 +84,7 @@ const StaffApplicationsAdmin = () => {
 
   const [viewApp, setViewApp] = useState(null);
   const [reviewApp, setReviewApp] = useState(null);
-  const [reviewForm, setReviewForm] = useState({ status: 'approved', reviewNotes: '' });
+  const [reviewForm, setReviewForm] = useState({ status: 'approved', reviewNotes: '', receivedBy: '', remarks: '' });
 
   const { data, isLoading, error } = useGetStaffApplicationsQuery({
     search: search.trim() || undefined,
@@ -127,6 +127,8 @@ const StaffApplicationsAdmin = () => {
     setReviewForm({
       status: app.status === 'submitted' ? 'under_review' : app.status,
       reviewNotes: app.reviewNotes || '',
+      receivedBy: app.officeUse?.receivedBy || user?.name || '',
+      remarks: app.officeUse?.remarks || '',
     });
   };
 
@@ -137,6 +139,10 @@ const StaffApplicationsAdmin = () => {
         id: reviewApp._id,
         status: reviewForm.status,
         reviewNotes: reviewForm.reviewNotes,
+        officeUse: {
+          receivedBy: reviewForm.receivedBy,
+          remarks: reviewForm.remarks,
+        },
       }).unwrap();
       toast.success('Application status updated');
       setReviewApp(null);
@@ -205,7 +211,7 @@ const StaffApplicationsAdmin = () => {
             onClick={() => {
               setGeneratedApp(null);
               setInviteForm({
-                applicationType: 'cleaning',
+                applicationType: 'unified',
                 fullLegalName: '',
                 phone: '',
                 email: '',
@@ -449,7 +455,7 @@ const StaffApplicationsAdmin = () => {
           <form onSubmit={handleGenerateInvite}>
             <DialogContent dividers>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Creates a private, no-login link matching the DSJ Employment Application PDF. Send it via WhatsApp, SMS, or email.
+                Creates a private, no-login link for the unified DSJ Employment Application (Construction, Maintenance, Repairs, Painting &amp; Cleaning). Send it via WhatsApp, SMS, or email.
               </Typography>
               <Grid container spacing={2}>
                 <Grid item xs={12} sm={7}>
@@ -592,8 +598,24 @@ const StaffApplicationsAdmin = () => {
             <TextField
               fullWidth
               size="small"
+              label="Received By (Office Use)"
+              value={reviewForm.receivedBy}
+              onChange={(e) => setReviewForm({ ...reviewForm, receivedBy: e.target.value })}
+            />
+            <TextField
+              fullWidth
+              size="small"
               multiline
-              rows={3}
+              rows={2}
+              label="Office Remarks"
+              value={reviewForm.remarks}
+              onChange={(e) => setReviewForm({ ...reviewForm, remarks: e.target.value })}
+            />
+            <TextField
+              fullWidth
+              size="small"
+              multiline
+              rows={2}
               label="Review Notes"
               value={reviewForm.reviewNotes}
               onChange={(e) => setReviewForm({ ...reviewForm, reviewNotes: e.target.value })}
