@@ -272,6 +272,9 @@ const DashboardLayout = () => {
     if (!isWorker && hasPermission(['read:employeeprofiles'])) {
       items.push({ text: 'Employee Profiles', icon: <PeopleIcon fontSize="small" />, path: '/employee-profiles', group: 'Workforce & Time' });
     }
+    if (!isWorker && (user?.role === 'admin' || user?.role === 'superuser' || user?.role === 'manager' || user?.role === 'supervisor')) {
+      items.push({ text: 'Applications & CVs', icon: <DescriptionIcon fontSize="small" />, path: '/staff-applications', group: 'Workforce & Time' });
+    }
 
     // Finance & Sales
     if (!isWorker && hasPermission(['view:costs', 'manage:users'])) {

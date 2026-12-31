@@ -90,6 +90,8 @@ import PayStubsAdmin from './pages/payStubs/PayStubsAdmin';
 import BuildingActivityLog from './pages/buildingActivities/BuildingActivityLog';
 import ManagementCompanies from './pages/managementCompanies/ManagementCompanies';
 import Purchases from './pages/purchases/Purchases';
+import PublicStaffApplication from './pages/staffApplications/PublicStaffApplication';
+import StaffApplicationsAdmin from './pages/staffApplications/StaffApplicationsAdmin';
 
 // Route Protection
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -163,6 +165,9 @@ const AppContent = () => {
                       </AuthLayout>
                     </PublicRoute>
                   } />
+
+                  {/* Public Tokenized Staff Application Form (accessible logged in or out) */}
+                  <Route path="/apply/:token" element={<PublicStaffApplication />} />
 
                   {/* Protected Routes */}
                   <Route path="/" element={
@@ -245,6 +250,16 @@ const AppContent = () => {
                       element={
                         <RoleBasedRoute requiredPermissions={['read:employeeprofiles']}>
                           <EmployeeProfilesAdmin />
+                        </RoleBasedRoute>
+                      }
+                    />
+
+                    {/* Staff Applications & CVs (Tokenized Invite Links) */}
+                    <Route
+                      path="staff-applications"
+                      element={
+                        <RoleBasedRoute requiredPermissions={['read:employeeprofiles']}>
+                          <StaffApplicationsAdmin />
                         </RoleBasedRoute>
                       }
                     />

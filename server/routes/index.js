@@ -36,6 +36,7 @@ const buildingActivityLogRoutes = require('./buildingActivityLogRoutes');
 const managementCompanyRoutes = require('./managementCompanyRoutes');
 const purchaseRoutes = require('./purchaseRoutes');
 const materialInventoryRoutes = require('./materialInventoryRoutes');
+const staffApplicationRoutes = require('./staffApplicationRoutes');
 
 // API routes
 router.use('/auth', authRoutes);
@@ -72,6 +73,7 @@ router.use('/building-activities', buildingActivityLogRoutes);
 router.use('/management-companies', managementCompanyRoutes);
 router.use('/purchases', purchaseRoutes);
 router.use('/materials', materialInventoryRoutes);
+router.use('/staff-applications', staffApplicationRoutes);
 
 // All routes are now properly organized above
 // Frontend should use /setup/work-types, /users for workers, etc.
