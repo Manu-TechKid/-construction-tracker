@@ -35,6 +35,23 @@ const userSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Building'
     }],
+    // Per-user module & action permissions (managed strictly by superuser)
+    useCustomPermissions: {
+        type: Boolean,
+        default: false
+    },
+    allowedModules: {
+        type: [String],
+        default: []
+    },
+    canViewCosts: {
+        type: Boolean,
+        default: null
+    },
+    moduleActions: {
+        type: mongoose.Schema.Types.Mixed,
+        default: {}
+    },
     phone: {
         type: String,
         trim: true

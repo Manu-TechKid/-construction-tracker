@@ -97,30 +97,43 @@ import StaffApplicationsAdmin from './pages/staffApplications/StaffApplicationsA
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import PublicRoute from './components/auth/PublicRoute';
 
-// Role-based route wrapper
-const RoleBasedRoute = ({ children, requiredPermissions }) => {
-  const { hasPermission } = useAuth();
-  
-  if (!hasPermission(requiredPermissions)) {
+// Role-based and module-based route wrapper
+const RoleBasedRoute = ({ children, requiredPermissions, moduleKey, action = 'view', superuserOnly = false }) => {
+  const { user, isSuperuser, hasPermission, canPerformAction } = useAuth();
+
+  if (superuserOnly) {
+    return isSuperuser ? children : <Navigate to="/unauthorized" replace />;
+  }
+
+  if (isSuperuser) {
+    return children;
+  }
+
+  // Customized users are strictly controlled by moduleKey + action
+  if (user?.useCustomPermissions && moduleKey) {
+    if (!canPerformAction(moduleKey, action)) {
+      return <Navigate to="/unauthorized" replace />;
+    }
+    return children;
+  }
+
+  // Non-customized users keep exact legacy role permissions
+  if (requiredPermissions && !hasPermission(requiredPermissions)) {
     return <Navigate to="/unauthorized" replace />;
   }
-  
+
+  // Routes that previously had no requiredPermissions still enforce module access for custom users
+  if (moduleKey && user?.useCustomPermissions && !canPerformAction(moduleKey, action)) {
+    return <Navigate to="/unauthorized" replace />;
+  }
+
   return children;
 };
 
-// Worker redirect component
+// Smart redirect to the first module the user is allowed to view
 const WorkerRedirect = () => {
-  const { isWorker, isNotesOnly } = useAuth();
-  
-  if (isWorker) {
-    return <Navigate to="/worker-dashboard" replace />;
-  }
-
-  if (isNotesOnly) {
-    return <Navigate to="/notes" replace />;
-  }
-  
-  return <Navigate to="/dashboard" replace />;
+  const { getFirstAllowedRoute } = useAuth();
+  return <Navigate to={getFirstAllowedRoute()} replace />;
 };
 
 const AppContent = () => {
@@ -182,7 +195,7 @@ const AppContent = () => {
                     <Route 
                       path="dashboard" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:all', 'read:workorders']}>
+                        <RoleBasedRoute moduleKey="dashboard" requiredPermissions={['read:all', 'read:workorders']}>
                           <Dashboard />
                         </RoleBasedRoute>
                       } 
@@ -192,7 +205,7 @@ const AppContent = () => {
                     <Route 
                       path="worker-dashboard" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:dashboard:worker']}>
+                        <RoleBasedRoute moduleKey="workerDashboard" requiredPermissions={['view:dashboard:worker']}>
                           <WorkerDashboard />
                         </RoleBasedRoute>
                       } 
@@ -202,7 +215,7 @@ const AppContent = () => {
                     <Route 
                       path="general-cleaning" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:all']}>
+                        <RoleBasedRoute moduleKey="generalCleaning" requiredPermissions={['read:all']}>
                           <GeneralCleaningPage />
                         </RoleBasedRoute>
                       } 
@@ -212,7 +225,7 @@ const AppContent = () => {
                     <Route 
                       path="work-contacts" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:all']}>
+                        <RoleBasedRoute moduleKey="workContacts" requiredPermissions={['read:all']}>
                           <WorkContactsPage />
                         </RoleBasedRoute>
                       } 
@@ -222,7 +235,7 @@ const AppContent = () => {
                     <Route
                       path="vendors"
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:vendors']}>
+                        <RoleBasedRoute moduleKey="vendors" requiredPermissions={['read:vendors']}>
                           <Vendors />
                         </RoleBasedRoute>
                       }
@@ -232,7 +245,7 @@ const AppContent = () => {
                     <Route
                       path="checks"
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:checks']}>
+                        <RoleBasedRoute moduleKey="checks" requiredPermissions={['read:checks']}>
                           <Checks />
                         </RoleBasedRoute>
                       }
@@ -241,14 +254,14 @@ const AppContent = () => {
                     {/* Worker Resume / Application */}
                     <Route
                       path="my-resume"
-                      element={<MyResume />}
+                      element={<RoleBasedRoute moduleKey="myResume"><MyResume /></RoleBasedRoute>}
                     />
 
                     {/* Employee Profiles (Admin Review) */}
                     <Route
                       path="employee-profiles"
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:employeeprofiles']}>
+                        <RoleBasedRoute moduleKey="employeeProfiles" requiredPermissions={['read:employeeprofiles']}>
                           <EmployeeProfilesAdmin />
                         </RoleBasedRoute>
                       }
@@ -258,7 +271,7 @@ const AppContent = () => {
                     <Route
                       path="staff-applications"
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:employeeprofiles']}>
+                        <RoleBasedRoute moduleKey="staffApplications" requiredPermissions={['read:employeeprofiles']}>
                           <StaffApplicationsAdmin />
                         </RoleBasedRoute>
                       }
@@ -268,7 +281,7 @@ const AppContent = () => {
                     <Route
                       path="management-companies"
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:buildings']}>
+                        <RoleBasedRoute moduleKey="managementCompanies" requiredPermissions={['read:buildings']}>
                           <ManagementCompanies />
                         </RoleBasedRoute>
                       }
@@ -277,14 +290,14 @@ const AppContent = () => {
                     {/* Purchases & Materials */}
                     <Route
                       path="purchases"
-                      element={<Purchases />}
+                      element={<RoleBasedRoute moduleKey="purchases"><Purchases /></RoleBasedRoute>}
                     />
 
                     {/* Buildings */}
                     <Route 
                       path="buildings" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:buildings']}>
+                        <RoleBasedRoute moduleKey="buildings" requiredPermissions={['read:buildings']}>
                           <Buildings />
                         </RoleBasedRoute>
                       } 
@@ -292,7 +305,7 @@ const AppContent = () => {
                     <Route 
                       path="buildings/create" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:buildings']}>
+                        <RoleBasedRoute moduleKey="buildings" action="create" requiredPermissions={['create:buildings']}>
                           <CreateBuilding />
                         </RoleBasedRoute>
                       } 
@@ -300,7 +313,7 @@ const AppContent = () => {
                     <Route 
                       path="buildings/:id/edit" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['update:buildings']}>
+                        <RoleBasedRoute moduleKey="buildings" action="edit" requiredPermissions={['update:buildings']}>
                           <BuildingEdit />
                         </RoleBasedRoute>
                       } 
@@ -308,7 +321,7 @@ const AppContent = () => {
                     <Route 
                       path="buildings/:id" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:buildings']}>
+                        <RoleBasedRoute moduleKey="buildings" requiredPermissions={['read:buildings']}>
                           <BuildingDetails />
                         </RoleBasedRoute>
                       } 
@@ -316,7 +329,7 @@ const AppContent = () => {
                     <Route 
                       path="buildings/:buildingId/site-visit" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:buildings']}>
+                        <RoleBasedRoute moduleKey="buildings" requiredPermissions={['read:buildings']}>
                           <SiteVisit />
                         </RoleBasedRoute>
                       } 
@@ -326,7 +339,7 @@ const AppContent = () => {
                     <Route 
                       path="work-orders" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:workorders']}>
+                        <RoleBasedRoute moduleKey="workOrders" requiredPermissions={['read:workorders']}>
                           <WorkOrders />
                         </RoleBasedRoute>
                       } 
@@ -334,7 +347,7 @@ const AppContent = () => {
                     <Route 
                       path="work-orders/new" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:workorders']}>
+                        <RoleBasedRoute moduleKey="workOrders" action="create" requiredPermissions={['create:workorders']}>
                           <WorkOrderForm />
                         </RoleBasedRoute>
                       } 
@@ -342,7 +355,7 @@ const AppContent = () => {
                     <Route 
                       path="work-orders/:id/edit" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['update:workorders']}>
+                        <RoleBasedRoute moduleKey="workOrders" action="edit" requiredPermissions={['update:workorders']}>
                           <WorkOrderForm />
                         </RoleBasedRoute>
                       } 
@@ -350,7 +363,7 @@ const AppContent = () => {
                     <Route 
                       path="work-orders/progress" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:workorders']}>
+                        <RoleBasedRoute moduleKey="workOrders" requiredPermissions={['read:workorders']}>
                           <WorkProgress />
                         </RoleBasedRoute>
                       } 
@@ -358,7 +371,7 @@ const AppContent = () => {
                     <Route 
                       path="work-orders/:id" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:workorders']}>
+                        <RoleBasedRoute moduleKey="workOrders" requiredPermissions={['read:workorders']}>
                           <WorkOrderDetails />
                         </RoleBasedRoute>
                       } 
@@ -368,7 +381,7 @@ const AppContent = () => {
                     <Route 
                       path="workers" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:workers']}>
+                        <RoleBasedRoute moduleKey="workers" requiredPermissions={['read:workers']}>
                           <Workers />
                         </RoleBasedRoute>
                       } 
@@ -376,7 +389,7 @@ const AppContent = () => {
                     <Route 
                       path="workers/create" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:workers']}>
+                        <RoleBasedRoute moduleKey="workers" action="create" requiredPermissions={['create:workers']}>
                           <CreateWorker />
                         </RoleBasedRoute>
                       } 
@@ -384,7 +397,7 @@ const AppContent = () => {
                     <Route 
                       path="workers/:id" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:workers']}>
+                        <RoleBasedRoute moduleKey="workers" requiredPermissions={['read:workers']}>
                           <WorkerManagement />
                         </RoleBasedRoute>
                       } 
@@ -392,7 +405,7 @@ const AppContent = () => {
                     <Route 
                       path="workers/:id/details" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:workers']}>
+                        <RoleBasedRoute moduleKey="workers" requiredPermissions={['read:workers']}>
                           <WorkerDetails />
                         </RoleBasedRoute>
                       } 
@@ -400,7 +413,7 @@ const AppContent = () => {
                     <Route 
                       path="workers/:id/edit" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['update:workers']}>
+                        <RoleBasedRoute moduleKey="workers" action="edit" requiredPermissions={['update:workers']}>
                           <EditWorker />
                         </RoleBasedRoute>
                       } 
@@ -410,7 +423,7 @@ const AppContent = () => {
                     <Route 
                       path="worker-schedules" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:schedules']}>
+                        <RoleBasedRoute moduleKey="workerSchedules" requiredPermissions={['read:schedules']}>
                           <WorkerSchedules />
                         </RoleBasedRoute>
                       } 
@@ -420,7 +433,7 @@ const AppContent = () => {
                     <Route 
                       path="time-tracking-management" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="timeManagement" requiredPermissions={['view:costs', 'manage:users']}>
                           <TimeTrackingManagement />
                         </RoleBasedRoute>
                       } 
@@ -430,7 +443,7 @@ const AppContent = () => {
                     <Route 
                       path="admin-worker-management" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:users']}>
+                        <RoleBasedRoute moduleKey="workerManagement" requiredPermissions={['manage:users']}>
                           <AdminWorkerManagement />
                         </RoleBasedRoute>
                       } 
@@ -440,7 +453,7 @@ const AppContent = () => {
                     <Route 
                       path="admin-work-logs" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:users']}>
+                        <RoleBasedRoute moduleKey="workLogs" requiredPermissions={['manage:users']}>
                           <AdminWorkLogs />
                         </RoleBasedRoute>
                       } 
@@ -450,7 +463,7 @@ const AppContent = () => {
                     <Route 
                       path="invoices" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:invoices']}>
+                        <RoleBasedRoute moduleKey="invoices" requiredPermissions={['read:invoices']}>
                           <Invoices />
                         </RoleBasedRoute>
                       } 
@@ -458,7 +471,7 @@ const AppContent = () => {
                     <Route 
                       path="invoices/create" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:invoices']}>
+                        <RoleBasedRoute moduleKey="invoices" action="create" requiredPermissions={['create:invoices']}>
                           <CreateInvoice />
                         </RoleBasedRoute>
                       } 
@@ -466,7 +479,7 @@ const AppContent = () => {
                     <Route 
                       path="invoices/:id" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:invoices']}>
+                        <RoleBasedRoute moduleKey="invoices" requiredPermissions={['read:invoices']}>
                           <InvoiceDetails />
                         </RoleBasedRoute>
                       } 
@@ -474,7 +487,7 @@ const AppContent = () => {
                     <Route 
                       path="invoices/:id/edit" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['update:invoices']}>
+                        <RoleBasedRoute moduleKey="invoices" action="edit" requiredPermissions={['update:invoices']}>
                           <EditInvoice />
                         </RoleBasedRoute>
                       } 
@@ -484,7 +497,7 @@ const AppContent = () => {
                     <Route 
                       path="pricing" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:buildings']}>
+                        <RoleBasedRoute moduleKey="pricing" requiredPermissions={['read:buildings']}>
                           <CustomerServicesPrices />
                         </RoleBasedRoute>
                       } 
@@ -494,7 +507,7 @@ const AppContent = () => {
                     <Route
                       path="calls"
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:all']}>
+                        <RoleBasedRoute moduleKey="calls" requiredPermissions={['read:all']}>
                           <Calls />
                         </RoleBasedRoute>
                       }
@@ -504,19 +517,19 @@ const AppContent = () => {
                     <Route 
                       path="time-logs" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:users']}>
+                        <RoleBasedRoute moduleKey="allTimeLogs" requiredPermissions={['manage:users']}>
                           <TimeLogs />
                         </RoleBasedRoute>
                       } 
                     />
                     <Route 
                       path="my-time-logs" 
-                      element={<MyTimeLogs />} 
+                      element={<RoleBasedRoute moduleKey="myTimeLogs"><MyTimeLogs /></RoleBasedRoute>} 
                     />
 
                     <Route
                       path="my-pay-stubs"
-                      element={<MyPayStubs />}
+                      element={<RoleBasedRoute moduleKey="myPayStubs"><MyPayStubs /></RoleBasedRoute>}
                     />
 
 
@@ -524,7 +537,7 @@ const AppContent = () => {
                     <Route 
                       path="reminders" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:reminders']}>
+                        <RoleBasedRoute moduleKey="reminders" requiredPermissions={['read:reminders']}>
                           <Reminders />
                         </RoleBasedRoute>
                       } 
@@ -532,7 +545,7 @@ const AppContent = () => {
                     <Route 
                       path="reminders/create" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:reminders']}>
+                        <RoleBasedRoute moduleKey="reminders" action="create" requiredPermissions={['create:reminders']}>
                           <CreateReminder />
                         </RoleBasedRoute>
                       } 
@@ -540,7 +553,7 @@ const AppContent = () => {
                     <Route 
                       path="reminders/:id/edit" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['update:reminders']}>
+                        <RoleBasedRoute moduleKey="reminders" action="edit" requiredPermissions={['update:reminders']}>
                           <EditReminder />
                         </RoleBasedRoute>
                       } 
@@ -550,7 +563,7 @@ const AppContent = () => {
                     <Route 
                       path="notes" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:notes']}>
+                        <RoleBasedRoute moduleKey="notes" requiredPermissions={['read:notes']}>
                           <NotesSheet />
                         </RoleBasedRoute>
                       } 
@@ -560,7 +573,7 @@ const AppContent = () => {
                     <Route 
                       path="schedule" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['read:schedules']}>
+                        <RoleBasedRoute moduleKey="schedule" requiredPermissions={['read:schedules']}>
                           <BuildingSchedule />
                         </RoleBasedRoute>
                       } 
@@ -569,14 +582,14 @@ const AppContent = () => {
                     {/* Apartment Search - accessible to all authenticated users */}
                     <Route 
                       path="apartment-search" 
-                      element={<ApartmentSearch />} 
+                      element={<RoleBasedRoute moduleKey="apartmentSearch"><ApartmentSearch /></RoleBasedRoute>} 
                     />
 
                     {/* User Management - Comprehensive user management */}
                     <Route 
                       path="user-management" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:users']}>
+                        <RoleBasedRoute moduleKey="userManagement" requiredPermissions={['manage:users']}>
                           <UserManagement />
                         </RoleBasedRoute>
                       } 
@@ -586,7 +599,7 @@ const AppContent = () => {
                     <Route 
                       path="work-order-approval" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="workOrderApproval" requiredPermissions={['view:costs', 'manage:users']}>
                           <WorkOrderApproval />
                         </RoleBasedRoute>
                       } 
@@ -596,7 +609,7 @@ const AppContent = () => {
                     <Route
                       path="projects-pending-approval"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="pendingApprovals" requiredPermissions={['view:costs', 'manage:users']}>
                           <ProjectsPendingApproval />
                         </RoleBasedRoute>
                       }
@@ -606,7 +619,7 @@ const AppContent = () => {
                     <Route
                       path="estimates"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'read:estimates']}>
+                        <RoleBasedRoute moduleKey="estimates" requiredPermissions={['view:costs', 'read:estimates']}>
                           <ProjectEstimatesNew />
                         </RoleBasedRoute>
                       }
@@ -614,7 +627,7 @@ const AppContent = () => {
                     <Route
                       path="estimates/new"
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:workorders', 'create:estimates']}>
+                        <RoleBasedRoute moduleKey="estimates" action="create" requiredPermissions={['create:workorders', 'create:estimates']}>
                           <CreateProjectEstimate />
                         </RoleBasedRoute>
                       }
@@ -622,7 +635,7 @@ const AppContent = () => {
                     <Route
                       path="estimates/:id"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'read:estimates']}>
+                        <RoleBasedRoute moduleKey="estimates" requiredPermissions={['view:costs', 'read:estimates']}>
                           <ProjectEstimateDetails />
                         </RoleBasedRoute>
                       }
@@ -630,7 +643,7 @@ const AppContent = () => {
                     <Route
                       path="estimates/:id/edit"
                       element={
-                        <RoleBasedRoute requiredPermissions={['create:workorders', 'update:estimates']}>
+                        <RoleBasedRoute moduleKey="estimates" action="edit" requiredPermissions={['create:workorders', 'update:estimates']}>
                           <EditProjectEstimate />
                         </RoleBasedRoute>
                       }
@@ -640,7 +653,7 @@ const AppContent = () => {
                     <Route
                       path="building-activities"
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:system']}>
+                        <RoleBasedRoute moduleKey="buildingActivities" requiredPermissions={['manage:system']}>
                           <BuildingActivityLog />
                         </RoleBasedRoute>
                       }
@@ -650,7 +663,7 @@ const AppContent = () => {
                     <Route 
                       path="setup" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:system']}>
+                        <RoleBasedRoute moduleKey="setup" requiredPermissions={['manage:system']}>
                           <Setup />
                         </RoleBasedRoute>
                       } 
@@ -662,7 +675,7 @@ const AppContent = () => {
                     <Route 
                       path="settings/skills" 
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:system']}>
+                        <RoleBasedRoute moduleKey="skills" requiredPermissions={['manage:system']}>
                           <SkillsManagementPage />
                         </RoleBasedRoute>
                       } 
@@ -672,7 +685,7 @@ const AppContent = () => {
                     <Route 
                       path="reports/payroll"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="payrollReport" requiredPermissions={['view:costs', 'manage:users']}>
                           <PayrollReport />
                         </RoleBasedRoute>
                       }
@@ -680,7 +693,7 @@ const AppContent = () => {
                     <Route 
                       path="reports/hours-control"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="hoursControl" requiredPermissions={['view:costs', 'manage:users']}>
                           <HoursControlReport />
                         </RoleBasedRoute>
                       }
@@ -688,7 +701,7 @@ const AppContent = () => {
                     <Route 
                       path="reports/daily-schedule"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="dailyScheduleReport" requiredPermissions={['view:costs', 'manage:users']}>
                           <DailyScheduleReport />
                         </RoleBasedRoute>
                       }
@@ -697,7 +710,7 @@ const AppContent = () => {
                     <Route 
                       path="pay-stubs"
                       element={
-                        <RoleBasedRoute requiredPermissions={['view:costs', 'manage:users']}>
+                        <RoleBasedRoute moduleKey="payStubs" requiredPermissions={['view:costs', 'manage:users']}>
                           <PayStubsAdmin />
                         </RoleBasedRoute>
                       }
@@ -707,7 +720,7 @@ const AppContent = () => {
                     <Route 
                       path="activity-log"
                       element={
-                        <RoleBasedRoute requiredPermissions={['manage:users']}>
+                        <RoleBasedRoute superuserOnly requiredPermissions={['manage:users']}>
                           <ActivityLog />
                         </RoleBasedRoute>
                       }
@@ -718,15 +731,20 @@ const AppContent = () => {
                   <Route 
                     path="/unauthorized" 
                     element={
-                      <div style={{ padding: '2rem', textAlign: 'center' }}>
-                        <h2>Access Denied</h2>
-                        <p>You don't have permission to access this page.</p>
+                      <div style={{ padding: '4rem 2rem', textAlign: 'center', maxWidth: 480, margin: '0 auto' }}>
+                        <h2 style={{ marginBottom: '0.75rem' }}>Access Denied</h2>
+                        <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>
+                          You don't have permission to access this module. Contact your Super Administrator to request access.
+                        </p>
+                        <a href="/" style={{ display: 'inline-block', padding: '0.6rem 1.4rem', background: '#17304B', color: '#fff', borderRadius: 8, textDecoration: 'none', fontWeight: 600 }}>
+                          Go to Allowed Home
+                        </a>
                       </div>
                     } 
                   />
 
                   {/* Catch all route */}
-                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                  <Route path="*" element={<WorkerRedirect />} />
                 </Routes>
             </ErrorBoundary>
             

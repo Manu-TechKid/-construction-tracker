@@ -71,6 +71,17 @@ export const usersApiSlice = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ['User', 'Worker'],
     }),
+    updateUserPermissions: builder.mutation({
+      query: ({ id, ...permissionsData }) => ({
+        url: `/users/${id}/permissions`,
+        method: 'PATCH',
+        body: permissionsData,
+      }),
+      invalidatesTags: (result, error, { id }) => [
+        { type: 'User', id },
+        'User',
+      ],
+    }),
   }),
 });
 
@@ -82,4 +93,5 @@ export const {
   useDeleteUserMutation,
   useGetWorkersQuery,
   useApproveWorkerMutation,
+  useUpdateUserPermissionsMutation,
 } = usersApiSlice;

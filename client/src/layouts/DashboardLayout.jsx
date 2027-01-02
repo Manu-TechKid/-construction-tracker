@@ -106,7 +106,7 @@ const DashboardLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
-  const { user, hasPermission, isWorker, isNotesOnly, canAccessMainDashboard, canAccessWorkerDashboard } = useAuth();
+  const { user, isSuperuser, isWorker, isNotesOnly, canAccessModule } = useAuth();
 
   const userKey = user?._id || user?.id || 'guest';
   const prefsKey = `ct_sidebar_prefs_${userKey}`;
@@ -172,10 +172,10 @@ const DashboardLayout = () => {
   });
 
   useEffect(() => {
-    if (isWorker && location.pathname === '/dashboard' && !canAccessMainDashboard()) {
+    if (location.pathname === '/dashboard' && user && !canAccessModule('dashboard') && canAccessModule('workerDashboard')) {
       navigate('/worker-dashboard');
     }
-  }, [isWorker, location.pathname, canAccessMainDashboard, navigate]);
+  }, [user, location.pathname, canAccessModule, navigate]);
 
   const handleDrawerToggle = () => setMobileOpen((prev) => !prev);
   const handleProfileMenuOpen = (event) => setAnchorEl(event.currentTarget);
@@ -206,121 +206,143 @@ const DashboardLayout = () => {
     setOpenGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }));
   };
 
-  // Grouped menu items based on user role & permissions
+  // Grouped menu items controlled by per-user module permissions (or role defaults when not customized)
   const menuItems = useMemo(() => {
     const items = [];
-
-    if (isNotesOnly) {
-      items.push({ text: 'Notes', icon: <NoteIcon fontSize="small" />, path: '/notes', group: 'Core Operations' });
-      items.push({ text: 'Project Estimates', icon: <AssignmentIcon fontSize="small" />, path: '/estimates', group: 'Finance & Sales' });
-      return items;
-    }
+    const allow = (key) => canAccessModule(key);
+    const legacySandraCleaning = !user?.useCustomPermissions && user?.name === 'Sandra Chavez';
 
     // Core Operations
-    if (isWorker && canAccessWorkerDashboard()) {
+    if (allow('workerDashboard')) {
       items.push({ text: 'My Assignments', icon: <WorkIcon fontSize="small" />, path: '/worker-dashboard', group: 'Core Operations' });
     }
-    if (canAccessMainDashboard()) {
+    if (allow('dashboard')) {
       items.push({ text: 'Dashboard', icon: <DashboardIcon fontSize="small" />, path: '/dashboard', group: 'Core Operations' });
     }
-    if (user?.name === 'Sandra Chavez' || hasPermission(['read:all'])) {
+    if (allow('generalCleaning') || legacySandraCleaning) {
       items.push({ text: 'General Cleaning', icon: <CleaningServicesIcon fontSize="small" />, path: '/general-cleaning', group: 'Core Operations' });
     }
-    if (hasPermission(['read:buildings'])) {
+    if (allow('managementCompanies')) {
       items.push({ text: 'Management Co.', icon: <BusinessIcon fontSize="small" />, path: '/management-companies', group: 'Core Operations' });
+    }
+    if (allow('buildings')) {
       items.push({ text: 'Buildings', icon: <BusinessIcon fontSize="small" />, path: '/buildings', group: 'Core Operations' });
     }
-    if (!isWorker && hasPermission(['read:workorders'])) {
+    if (allow('workOrders')) {
       items.push({ text: 'Work Orders', icon: <AssignmentIcon fontSize="small" />, path: '/work-orders', group: 'Core Operations' });
       items.push({ text: 'Work Progress', icon: <WorkIcon fontSize="small" />, path: '/work-orders/progress', group: 'Core Operations' });
     }
-    if (hasPermission(['read:schedules'])) {
+    if (allow('schedule')) {
       items.push({ text: 'Schedule', icon: <ScheduleIcon fontSize="small" />, path: '/schedule', group: 'Core Operations' });
     }
-    if (hasPermission(['read:notes'])) {
+    if (allow('notes')) {
       items.push({ text: 'Notes', icon: <NoteIcon fontSize="small" />, path: '/notes', group: 'Core Operations' });
     }
-    if (hasPermission(['read:reminders'])) {
+    if (allow('reminders')) {
       items.push({ text: 'Reminders', icon: <ReminderIcon fontSize="small" />, path: '/reminders', group: 'Core Operations' });
     }
-    if (hasPermission(['read:all'])) {
+    if (allow('calls')) {
       items.push({ text: 'Calls', icon: <CallIcon fontSize="small" />, path: '/calls', group: 'Core Operations' });
     }
-    items.push({ text: 'Purchases & Materials', icon: <CartIcon fontSize="small" />, path: '/purchases', group: 'Core Operations' });
-    items.push({ text: 'Apartment Search', icon: <SearchIcon fontSize="small" />, path: '/apartment-search', group: 'Core Operations' });
+    if (allow('purchases')) {
+      items.push({ text: 'Purchases & Materials', icon: <CartIcon fontSize="small" />, path: '/purchases', group: 'Core Operations' });
+    }
+    if (allow('apartmentSearch')) {
+      items.push({ text: 'Apartment Search', icon: <SearchIcon fontSize="small" />, path: '/apartment-search', group: 'Core Operations' });
+    }
 
     // Workforce & Time
-    if (isWorker) {
+    if (allow('myResume')) {
       items.push({ text: 'My Resume', icon: <PersonIcon fontSize="small" />, path: '/my-resume', group: 'Workforce & Time' });
+    }
+    if (allow('myPayStubs')) {
       items.push({ text: 'My Pay Stubs', icon: <DescriptionIcon fontSize="small" />, path: '/my-pay-stubs', group: 'Workforce & Time' });
     }
-    if (!isWorker && hasPermission(['read:workers'])) {
+    if (allow('workers')) {
       items.push({ text: 'Workers', icon: <PeopleIcon fontSize="small" />, path: '/workers', group: 'Workforce & Time' });
     }
-    if (!isWorker && hasPermission(['read:schedules'])) {
+    if (allow('workerSchedules')) {
       items.push({ text: 'Worker Schedules', icon: <ScheduleIcon fontSize="small" />, path: '/worker-schedules', group: 'Workforce & Time' });
     }
-    items.push({ text: 'My Time Logs', icon: <TimeIcon fontSize="small" />, path: '/my-time-logs', group: 'Workforce & Time' });
-    if (!isWorker && hasPermission(['view:costs', 'manage:users'])) {
+    if (allow('myTimeLogs')) {
+      items.push({ text: 'My Time Logs', icon: <TimeIcon fontSize="small" />, path: '/my-time-logs', group: 'Workforce & Time' });
+    }
+    if (allow('timeManagement')) {
       items.push({ text: 'Time Management', icon: <TimeIcon fontSize="small" />, path: '/time-tracking-management', group: 'Workforce & Time' });
     }
-    if (!isWorker && hasPermission(['manage:users'])) {
+    if (allow('allTimeLogs')) {
       items.push({ text: 'All Time Logs', icon: <PeopleIcon fontSize="small" />, path: '/time-logs', group: 'Workforce & Time' });
+    }
+    if (allow('workLogs')) {
       items.push({ text: 'Work Logs', icon: <WorkLogIcon fontSize="small" />, path: '/admin-work-logs', group: 'Workforce & Time' });
+    }
+    if (allow('workerManagement')) {
       items.push({ text: 'Worker Management', icon: <PeopleIcon fontSize="small" />, path: '/admin-worker-management', group: 'Workforce & Time' });
     }
-    if (!isWorker && hasPermission(['read:employeeprofiles'])) {
+    if (allow('employeeProfiles')) {
       items.push({ text: 'Employee Profiles', icon: <PeopleIcon fontSize="small" />, path: '/employee-profiles', group: 'Workforce & Time' });
     }
-    if (!isWorker && (user?.role === 'admin' || user?.role === 'superuser' || user?.role === 'manager' || user?.role === 'supervisor')) {
+    if (allow('staffApplications')) {
       items.push({ text: 'Applications & CVs', icon: <DescriptionIcon fontSize="small" />, path: '/staff-applications', group: 'Workforce & Time' });
     }
 
     // Finance & Sales
-    if (!isWorker && hasPermission(['view:costs', 'manage:users'])) {
+    if (allow('estimates')) {
       items.push({ text: 'Project Estimates', icon: <AssignmentIcon fontSize="small" />, path: '/estimates', group: 'Finance & Sales' });
+    }
+    if (allow('pendingApprovals')) {
       items.push({ text: 'Pending Approvals', icon: <ProjectApprovalIcon fontSize="small" />, path: '/projects-pending-approval', group: 'Finance & Sales' });
+    }
+    if (allow('workOrderApproval')) {
       items.push({ text: 'Work Order Approval', icon: <ProjectApprovalIcon fontSize="small" />, path: '/work-order-approval', group: 'Finance & Sales' });
     }
-    if (!isWorker && hasPermission(['read:invoices'])) {
+    if (allow('invoices')) {
       items.push({ text: 'Invoices', icon: <ReceiptIcon fontSize="small" />, path: '/invoices', group: 'Finance & Sales' });
     }
-    if (!isWorker && hasPermission(['read:buildings'])) {
+    if (allow('pricing')) {
       items.push({ text: 'Customer Pricing', icon: <PricingIcon fontSize="small" />, path: '/pricing', group: 'Finance & Sales' });
     }
-    if (!isWorker && hasPermission(['read:vendors'])) {
+    if (allow('vendors')) {
       items.push({ text: 'Vendors', icon: <VendorIcon fontSize="small" />, path: '/vendors', group: 'Finance & Sales' });
     }
-    if (!isWorker && hasPermission(['read:checks'])) {
+    if (allow('checks')) {
       items.push({ text: 'Checks', icon: <BankIcon fontSize="small" />, path: '/checks', group: 'Finance & Sales' });
     }
-    if (hasPermission(['view:costs', 'manage:users'])) {
+    if (allow('payStubs')) {
       items.push({ text: 'Pay Stubs', icon: <DescriptionIcon fontSize="small" />, path: '/pay-stubs', group: 'Finance & Sales' });
     }
 
     // Reports & Admin
-    if (hasPermission(['view:costs', 'manage:users'])) {
+    if (allow('payrollReport')) {
       items.push({ text: 'Payroll Report', icon: <AssessmentIcon fontSize="small" />, path: '/reports/payroll', group: 'Reports & Admin' });
+    }
+    if (allow('hoursControl')) {
       items.push({ text: 'Hours Control', icon: <TimeIcon fontSize="small" />, path: '/reports/hours-control', group: 'Reports & Admin' });
+    }
+    if (allow('dailyScheduleReport')) {
       items.push({ text: 'Daily Schedule', icon: <AssessmentIcon fontSize="small" />, path: '/reports/daily-schedule', group: 'Reports & Admin' });
     }
-    if (hasPermission(['read:all'])) {
+    if (allow('workContacts')) {
       items.push({ text: 'Work Contacts', icon: <PeopleIcon fontSize="small" />, path: '/work-contacts', group: 'Reports & Admin' });
     }
-    if (!isWorker && hasPermission(['manage:users'])) {
+    if (allow('userManagement')) {
       items.push({ text: 'User Management', icon: <PeopleIcon fontSize="small" />, path: '/user-management', group: 'Reports & Admin' });
     }
-    if (hasPermission(['manage:system'])) {
+    if (allow('buildingActivities')) {
       items.push({ text: 'Building Activities', icon: <EventNoteIcon fontSize="small" />, path: '/building-activities', group: 'Reports & Admin' });
+    }
+    if (allow('setup')) {
       items.push({ text: 'Setup', icon: <SettingsIcon fontSize="small" />, path: '/setup', group: 'Reports & Admin' });
+    }
+    if (allow('skills')) {
       items.push({ text: 'Skills Management', icon: <WorkIcon fontSize="small" />, path: '/settings/skills', group: 'Reports & Admin' });
     }
-    if (user?.role === 'superuser') {
+    if (isSuperuser) {
       items.push({ text: 'Activity Log', icon: <AssessmentIcon fontSize="small" />, path: '/activity-log', group: 'Reports & Admin' });
     }
 
     return items;
-  }, [isNotesOnly, isWorker, canAccessWorkerDashboard, canAccessMainDashboard, user, hasPermission]);
+  }, [user, isSuperuser, canAccessModule]);
 
   // Auto-open the group containing the active route
   useEffect(() => {

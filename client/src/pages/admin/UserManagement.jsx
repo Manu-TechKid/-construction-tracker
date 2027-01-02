@@ -47,17 +47,22 @@ import {
   ManageAccounts as ManagerIcon,
   SupervisorAccount as SupervisorIcon,
   Add as AddIcon,
-  Edit as EditIcon
+  Edit as EditIcon,
+  Security as SecurityIcon
 } from '@mui/icons-material';
 import { toast } from 'react-toastify';
 import { format } from 'date-fns';
 import { useGetUsersQuery, useUpdateUserMutation, useDeleteUserMutation, useCreateUserMutation } from '../../features/users/usersApiSlice';
 import { useGetBuildingsQuery } from '../../features/buildings/buildingsApiSlice';
+import { useAuth } from '../../hooks/useAuth';
+import UserPermissionsDialog from '../../components/admin/UserPermissionsDialog';
 
 const UserManagement = () => {
+  const { isSuperuser } = useAuth();
   const [tabValue, setTabValue] = useState(0);
   const [selectedUser, setSelectedUser] = useState(null);
   const [actionDialogOpen, setActionDialogOpen] = useState(false);
+  const [permissionsDialogOpen, setPermissionsDialogOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [actionType, setActionType] = useState('');
@@ -234,6 +239,7 @@ const UserManagement = () => {
 
   const getRoleIcon = (role) => {
     switch (role) {
+      case 'superuser': return <SecurityIcon color="secondary" />;
       case 'admin': return <AdminIcon color="error" />;
       case 'manager': return <ManagerIcon color="warning" />;
       case 'supervisor': return <SupervisorIcon color="info" />;
@@ -246,6 +252,7 @@ const UserManagement = () => {
 
   const getRoleColor = (role) => {
     switch (role) {
+      case 'superuser': return 'secondary';
       case 'admin': return 'error';
       case 'manager': return 'warning';
       case 'supervisor': return 'info';
@@ -257,6 +264,7 @@ const UserManagement = () => {
   };
 
   const getRoleLabel = (role) => {
+    if (role === 'superuser') return 'Super Admin';
     if (role === 'notes_only') return 'Notes Only';
     return role.charAt(0).toUpperCase() + role.slice(1);
   };
@@ -480,12 +488,24 @@ const UserManagement = () => {
                       </Box>
                     </TableCell>
                     <TableCell>
-                      <Chip
-                        label={getRoleLabel(user.role)}
-                        color={getRoleColor(user.role)}
-                        size="small"
-                        icon={getRoleIcon(user.role)}
-                      />
+                      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5 }}>
+                        <Chip
+                          label={getRoleLabel(user.role)}
+                          color={getRoleColor(user.role)}
+                          size="small"
+                          icon={getRoleIcon(user.role)}
+                        />
+                        {user.useCustomPermissions && user.role !== 'superuser' && (
+                          <Chip
+                            label={`Custom (${(user.allowedModules || []).length})`}
+                            color="primary"
+                            variant="outlined"
+                            size="small"
+                            icon={<SecurityIcon />}
+                            sx={{ height: 20, fontSize: '0.68rem' }}
+                          />
+                        )}
+                      </Box>
                     </TableCell>
                     <TableCell>
                       <Chip
@@ -503,7 +523,7 @@ const UserManagement = () => {
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
-                      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
+                      <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
                         {(user.role === 'pending' || user.approvalStatus === 'pending') && (
                           <>
                             <Tooltip title="Approve User">
@@ -528,25 +548,44 @@ const UserManagement = () => {
                             </Tooltip>
                           </>
                         )}
+                        {isSuperuser && user.role !== 'superuser' && (
+                          <Tooltip title="Manage Module Permissions">
+                            <IconButton
+                              color="secondary"
+                              size="small"
+                              onClick={() => {
+                                setSelectedUser(user);
+                                setPermissionsDialogOpen(true);
+                              }}
+                              disabled={isUpdating}
+                            >
+                              <SecurityIcon />
+                            </IconButton>
+                          </Tooltip>
+                        )}
                         <Tooltip title="Edit User">
-                          <IconButton
-                            color="primary"
-                            size="small"
-                            onClick={() => handleEdit(user)}
-                            disabled={isUpdating}
-                          >
-                            <EditIcon />
-                          </IconButton>
+                          <span>
+                            <IconButton
+                              color="primary"
+                              size="small"
+                              onClick={() => handleEdit(user)}
+                              disabled={isUpdating || (user.role === 'superuser' && !isSuperuser)}
+                            >
+                              <EditIcon />
+                            </IconButton>
+                          </span>
                         </Tooltip>
                         <Tooltip title="Delete User">
-                          <IconButton
-                            color="error"
-                            size="small"
-                            onClick={() => handleDelete(user)}
-                            disabled={isDeleting || user.role === 'admin'}
-                          >
-                            <DeleteIcon />
-                          </IconButton>
+                          <span>
+                            <IconButton
+                              color="error"
+                              size="small"
+                              onClick={() => handleDelete(user)}
+                              disabled={isDeleting || user.role === 'admin' || user.role === 'superuser'}
+                            >
+                              <DeleteIcon />
+                            </IconButton>
+                          </span>
                         </Tooltip>
                       </Box>
                     </TableCell>
@@ -629,6 +668,13 @@ const UserManagement = () => {
                     <AdminIcon /> Admin
                   </Box>
                 </MenuItem>
+                {isSuperuser && (
+                  <MenuItem value="superuser">
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <SecurityIcon color="secondary" /> Super Admin
+                    </Box>
+                  </MenuItem>
+                )}
               </Select>
             </FormControl>
           )}
@@ -743,6 +789,7 @@ const UserManagement = () => {
                 <MenuItem value="supervisor">Supervisor</MenuItem>
                 <MenuItem value="manager">Manager</MenuItem>
                 <MenuItem value="admin">Admin</MenuItem>
+                {isSuperuser && <MenuItem value="superuser">Super Admin</MenuItem>}
               </Select>
             </FormControl>
 
@@ -784,6 +831,17 @@ const UserManagement = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Super Admin: Per-user module & action permissions dialog */}
+      <UserPermissionsDialog
+        open={permissionsDialogOpen}
+        onClose={() => {
+          setPermissionsDialogOpen(false);
+          setSelectedUser(null);
+        }}
+        user={selectedUser}
+        onSaved={refetch}
+      />
     </Container>
   );
 };

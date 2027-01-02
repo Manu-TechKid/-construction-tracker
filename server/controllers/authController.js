@@ -6,6 +6,7 @@ const catchAsync = require('../utils/catchAsync');
 const AppError = require('../utils/appError');
 const sendEmail = require('../utils/email');
 const emailService = require('../services/emailService');
+const { checkApiModuleAccess } = require('../utils/modulesConfig');
 
 const signToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -227,6 +228,18 @@ exports.protect = catchAsync(async (req, res, next) => {
     return next(new AppError('Your account has been deactivated.', 403));
   }
 
+  // 7) Enforce per-user custom module/action permissions when enabled
+  const moduleDecision = checkApiModuleAccess(currentUser, req.originalUrl, req.method);
+  if (moduleDecision.enforced && !moduleDecision.allowed) {
+    return next(
+      new AppError(
+        moduleDecision.message || 'You do not have permission to access this module',
+        moduleDecision.statusCode || 403
+      )
+    );
+  }
+  req.moduleAccessGranted = Boolean(moduleDecision.enforced && moduleDecision.allowed && moduleDecision.skipRoleCheck);
+
   // GRANT ACCESS TO PROTECTED ROUTE
   req.user = currentUser;
   if (isDev) console.log('Auth middleware completed successfully for user:', currentUser.name);
@@ -239,6 +252,15 @@ exports.restrictTo = (...roles) => {
       return next(
         new AppError('You are not logged in! Please log in to get access.', 401)
       );
+    }
+    // Superuser always has unrestricted access across every route
+    if (req.user.role === 'superuser') {
+      return next();
+    }
+    // Never bypass superuser-only routes
+    const isSuperuserOnly = roles.length > 0 && roles.every((r) => r === 'superuser');
+    if (!isSuperuserOnly && req.moduleAccessGranted) {
+      return next();
     }
     if (!roles.includes(req.user.role)) {
       return next(

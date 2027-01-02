@@ -38,6 +38,9 @@ router.get('/:id/assignments', userController.getWorkerAssignments);
 // Admin routes - restrict to admin and manager
 router.use(authController.restrictTo('admin', 'manager'));
 
+// Super Admin: update per-user module & action permissions
+router.patch('/:id/permissions', authController.restrictTo('superuser'), logActivity('User', 'update'), userController.updateUserPermissions);
+
 // Admin password reset
 router.patch('/admin/reset-password', authController.restrictTo('admin'), userController.adminResetPassword);
 

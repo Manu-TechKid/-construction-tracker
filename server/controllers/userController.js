@@ -3,6 +3,7 @@ const User = require('../models/User');
 const WorkOrder = require('../models/WorkOrder');
 const AppError = require('../utils/appError');
 const catchAsync = require('../utils/catchAsync');
+const { sanitizeAllowedModules, sanitizeModuleActions } = require('../utils/modulesConfig');
 
 // Get all users with optional role filtering
 exports.getAllUsers = catchAsync(async (req, res, next) => {
@@ -185,6 +186,14 @@ exports.updateUser = catchAsync(async (req, res, next) => {
         return next(new AppError('No user found with that ID', 404));
     }
 
+    const actorIsSuperuser = req.user && req.user.role === 'superuser';
+    if (user.role === 'superuser' && !actorIsSuperuser) {
+        return next(new AppError('Only a Super Administrator can modify a Super Administrator account', 403));
+    }
+    if (req.body.role === 'superuser' && !actorIsSuperuser) {
+        return next(new AppError('Only a Super Administrator can assign the Super Administrator role', 403));
+    }
+
     // Check for email uniqueness if email is being updated
     if (req.body.email && req.body.email !== user.email) {
         const existingUser = await User.findOne({ email: req.body.email });
@@ -200,6 +209,23 @@ exports.updateUser = catchAsync(async (req, res, next) => {
             user[field] = req.body[field];
         }
     });
+
+    // Only a superuser may update custom permission fields inline
+    if (actorIsSuperuser) {
+        if (typeof req.body.useCustomPermissions === 'boolean') {
+            user.useCustomPermissions = req.body.useCustomPermissions;
+        }
+        if (req.body.allowedModules !== undefined) {
+            user.allowedModules = sanitizeAllowedModules(req.body.allowedModules);
+        }
+        if (req.body.canViewCosts === null || typeof req.body.canViewCosts === 'boolean') {
+            user.canViewCosts = req.body.canViewCosts;
+        }
+        if (req.body.moduleActions !== undefined) {
+            user.moduleActions = sanitizeModuleActions(req.body.moduleActions);
+            user.markModified('moduleActions');
+        }
+    }
 
     // Update password if provided
     if (req.body.password) {
@@ -283,7 +309,10 @@ exports.deleteUser = catchAsync(async (req, res, next) => {
             return next(new AppError('No user found with that ID', 404));
         }
 
-        // Prevent deletion of admin users
+        // Prevent deletion of superuser or admin users
+        if (user.role === 'superuser') {
+            return next(new AppError('Cannot delete Super Administrator accounts', 403));
+        }
         if (user.role === 'admin') {
             return next(new AppError('Cannot delete admin users', 403));
         }
@@ -497,15 +526,100 @@ exports.deleteMe = catchAsync(async (req, res, next) => {
   });
 });
 
-// Create user (admin only)
+// Create user (admin/superuser only)
 exports.createUser = catchAsync(async (req, res, next) => {
-  const newUser = await User.create(req.body);
+  const actorIsSuperuser = req.user && req.user.role === 'superuser';
+  if (req.body.role === 'superuser' && !actorIsSuperuser) {
+    return next(new AppError('Only a Super Administrator can create a Super Administrator account', 403));
+  }
+
+  const allowedBody = filterObj(
+    req.body,
+    'name',
+    'email',
+    'password',
+    'phone',
+    'noteColor',
+    'role',
+    'isActive',
+    'approvalStatus',
+    'assignedBuilding',
+    'assignedBuildings',
+    'workerProfile'
+  );
+
+  if (actorIsSuperuser) {
+    if (typeof req.body.useCustomPermissions === 'boolean') {
+      allowedBody.useCustomPermissions = req.body.useCustomPermissions;
+    }
+    if (req.body.allowedModules !== undefined) {
+      allowedBody.allowedModules = sanitizeAllowedModules(req.body.allowedModules);
+    }
+    if (req.body.canViewCosts === null || typeof req.body.canViewCosts === 'boolean') {
+      allowedBody.canViewCosts = req.body.canViewCosts;
+    }
+    if (req.body.moduleActions !== undefined) {
+      allowedBody.moduleActions = sanitizeModuleActions(req.body.moduleActions);
+    }
+  }
+
+  const newUser = await User.create(allowedBody);
   newUser.password = undefined;
 
   res.status(201).json({
     status: 'success',
     data: {
       user: newUser,
+    },
+  });
+});
+
+// Super Admin: update per-user module & action permissions
+exports.updateUserPermissions = catchAsync(async (req, res, next) => {
+  if (!req.user || req.user.role !== 'superuser') {
+    return next(new AppError('Only a Super Administrator can modify user permissions', 403));
+  }
+
+  const target = await User.findOne({ _id: req.params.id, deleted: { $ne: true } });
+  if (!target) {
+    return next(new AppError('No user found with that ID', 404));
+  }
+
+  if (target.role === 'superuser') {
+    return next(new AppError('Super Administrator accounts always have full access', 400));
+  }
+
+  const { useCustomPermissions, allowedModules, canViewCosts, moduleActions } = req.body;
+
+  if (typeof useCustomPermissions === 'boolean') {
+    target.useCustomPermissions = useCustomPermissions;
+  }
+  if (!target.useCustomPermissions) {
+    // Reset to role defaults cleanly when turning off custom permissions
+    target.allowedModules = [];
+    target.canViewCosts = null;
+    target.moduleActions = {};
+    target.markModified('moduleActions');
+  } else {
+    if (allowedModules !== undefined) {
+      target.allowedModules = sanitizeAllowedModules(allowedModules);
+    }
+    if (canViewCosts === null || typeof canViewCosts === 'boolean') {
+      target.canViewCosts = canViewCosts;
+    }
+    if (moduleActions !== undefined) {
+      target.moduleActions = sanitizeModuleActions(moduleActions);
+      target.markModified('moduleActions');
+    }
+  }
+
+  await target.save();
+  target.password = undefined;
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      user: target,
     },
   });
 });
@@ -525,6 +639,10 @@ exports.adminResetPassword = catchAsync(async (req, res, next) => {
   const user = await User.findOne({ _id: userId, deleted: { $ne: true } });
   if (!user) {
     return next(new AppError('User not found', 404));
+  }
+
+  if (user.role === 'superuser' && req.user.role !== 'superuser') {
+    return next(new AppError('Only a Super Administrator can reset a Super Administrator password', 403));
   }
 
   // Update password

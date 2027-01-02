@@ -1,10 +1,12 @@
+const { isUserAllowedToViewCosts } = require('../utils/modulesConfig');
+
 const hidePricesFromWorkers = (req, res, next) => {
   // Store original json method
   const originalJson = res.json;
   
-  // Override json method to filter prices for workers
+  // Override json method to filter prices for users without cost visibility
   res.json = function(data) {
-    if (req.user && req.user.role === 'worker') {
+    if (req.user && req.user.role !== 'superuser' && !isUserAllowedToViewCosts(req.user)) {
       try {
         data = filterPricesFromResponse(data);
       } catch (err) {
@@ -108,6 +110,17 @@ const restrictToRoles = (...roles) => {
       });
     }
     
+    // Superuser always has full access
+    if (req.user.role === 'superuser') {
+      return next();
+    }
+
+    // Explicit per-user module grant bypasses static role checks on standard module routes
+    const isSuperuserOnly = roles.length > 0 && roles.every((r) => r === 'superuser');
+    if (!isSuperuserOnly && req.moduleAccessGranted) {
+      return next();
+    }
+
     // Check if user has any of the required roles
     const hasRequiredRole = roles.some(role => {
       // Superuser and admin have all permissions
